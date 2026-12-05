@@ -30,4 +30,4 @@ jobs:
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          MADE_FOR_KIDS: "false"
+          MADE_FOR_KIDS: "true"
