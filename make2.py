@@ -21,12 +21,12 @@ W, H, F, K = 1080, 1920, 24, 1.5  # output size, fps, supersampling
 VOICE = os.environ.get("VOICE", "hi-IN-SwaraNeural")  # male: hi-IN-MadhurNeural
 MOODS = ["happy", "shock", "sad", "angry", "scared", "laugh"]
 TAGS = {
-    "happy": "<cheerfully>",
-    "shock": "<gasp> <shocked>",
-    "sad": "<sadly>",
-    "angry": "<angrily>",
-    "scared": "<nervously>",
-    "laugh": "<laughs>",
+    "happy": "cheerful tone",
+    "shock": "shocked gasp tone",
+    "sad": "sad tone",
+    "angry": "angry tone",
+    "scared": "nervous scared tone",
+    "laugh": "laughing tone",
 }
 EDGE = {
     "happy": (8, 4),
@@ -880,15 +880,30 @@ def seconds(p):
     return float(out.strip())
 
 
-def tag(x):
-    t = "".join(c for c in str(x.get("delivery", "")) if c.isascii() and (c.isalpha() or c == " ")).strip()[:50]
-    return f"<{t}>" if t else TAGS.get(x.get("mood"), "")
+def clean_line(text):
+    t = re.sub(r"<[^>]*>", " ", str(text or ""))
+    return re.sub(r"\s+", " ", t).strip()
 
 
-def speak(lines, voice):
+def delivery_cue(x):
+    d = "".join(c for c in str(x.get("delivery", "")) if c.isascii() and (c.isalpha() or c == " ")).strip()[:50]
+    return d if d else TAGS.get(x.get("mood"), "natural storytelling tone")
+
+
+def speak(scenes, voice):
     model = os.environ.get("TTS_MODEL", "gemini-3.8-flash-tts")
+    clean_lines = [clean_line(x.get("text", "")) for x in scenes]
+    cues = "\n".join(f"- Line {i + 1}: {delivery_cue(x)}" for i, x in enumerate(scenes))
+    sys_prompt = (
+        "You are a single Hindi storyteller narrating a mystery thriller for YouTube Shorts. "
+        "Read ONLY the exact Hindi narration lines provided. "
+        "Never speak emotion names, mood words, acting directions, English words, or pause markers aloud. "
+        "Pause briefly between lines and express each line's acting style purely through voice, pace, and pitch:\n"
+        f"{cues}"
+    )
     payload = {
-        "contents": [{"parts": [{"text": " <long pause>\n\n".join(lines)}]}],
+        "systemInstruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": [{"text": "\n\n".join(clean_lines)}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
@@ -949,8 +964,8 @@ def split(lengths, names):
 
 def gemini_voices(scenes, chars):
     """A single storyteller reads the whole story in one request."""
-    speak([f"{tag(x)} {x['text']}".strip() for x in scenes], os.environ.get("TTS_VOICE", "Charon"))
-    split([max(1, len(x.get("text", ""))) for x in scenes], [f"out/{n}.wav" for n in range(len(scenes))])
+    speak(scenes, os.environ.get("TTS_VOICE", "Charon"))
+    split([max(1, len(clean_line(x.get("text", "")))) for x in scenes], [f"out/{n}.wav" for n in range(len(scenes))])
     print("Voice: one narrator")
 
 
@@ -963,7 +978,7 @@ def backup_voice(x, chars, path):
         f"--rate={rate // 2:+d}%",
         f"--pitch={pitch // 2:+d}Hz",
         "--text",
-        x.get("text", ""),
+        clean_line(x.get("text", "")),
         "--write-media",
         path,
     )
