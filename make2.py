@@ -1,4 +1,4 @@
-import os,sys,json,math,random,subprocess,urllib.request,urllib.error,urllib.parse,csv,datetime
+import re,os,sys,json,math,random,subprocess,urllib.request,urllib.error,urllib.parse,csv,datetime
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 TEST="--test" in sys.argv
 W,H,F,K=1080,1920,24,1.5   # output size, fps, supersampling
@@ -123,7 +123,7 @@ def story():
     if TEST: return STORY
     if not key: sys.exit("GEMINI_API_KEY is missing. Add it under Settings > Secrets and variables > Actions.")
     q=("Write an original family-friendly 'In this town...' short story in natural spoken Hindi (Devanagari). "
-       "13 scenes of 6 to 9 words, no more than 105 words in total: a gripping mystery-thriller that takes under one minute to read at a relaxed pace. Introduce new characters as new situations arise (4 to 6 characters in total) and use at least 5 different backgrounds. HOOK: line 1 is under 9 words and must make a viewer unable to swipe: an impossible, creepy or forbidden fact stated calmly, with a hidden question. Never start with a greeting, a place description or a name. Line 2 immediately makes it personal and urgent. Use everyday spoken Hindi with commas for natural pauses. PLAN FIRST: before the scenes, fill the plan field. Decide the secret truth, the twist, 4 small clues planted early that look harmless, and the cliffhanger. The twist must recontextualise an early line so rewatching makes it creepier, and it must be fair and logical, never a dream, never it was all a joke. STRUCTURE: lines 1 to 2 hook. Lines 3 to 4 the narrator breaks the rule or crosses a line and something answers back. Lines 5 to 9 are escalation: every line ends on a tiny unanswered question, the danger gets closer or more personal, and one clue is dropped quietly; around line 7 give a false answer that feels like relief and then break it. Lines 10 to 11 are the twist delivered in short, cold sentences. Line 12 shows its horrifying cost. Line 13 is a cliffhanger: a new shocking moment that cuts off mid-action before we learn what happens. STYLE: short punchy sentences, concrete sensory detail such as sounds, cold, a light going out, a number, a time, one chilling repeated phrase, no filler words, no explaining the feelings, no moral and no question to viewers. Choose mood and sfx that sharpen the dread, with quiet moments and one sudden shake on the twist. Keep it suitable for a general audience, with no gore. Give every character a distinct, fresh Indian first name that suits them, but say a name in the narration only when needed for emphasis or a dramatic moment, at most 2 or 3 times in the whole story. Otherwise use natural words such as I, she, he, mother or teacher. IMPORTANT: every line is read by one storyteller as narration. No character speaks, so write no direct dialogue. speaker means the character in focus doing the main thing in that line, using the exact key from characters. cast includes that character and optionally one who reacts. Choose mood, reaction and action so faces and bodies act out the line. Often use walk, run, jump, point or dance when it fits. Topic: "
+       "13 scenes of 6 to 9 words, no more than 105 words in total: a gripping mystery-thriller that takes under one minute to read at a relaxed pace. Introduce new characters as new situations arise (4 to 6 characters in total) and use at least 5 different backgrounds. HOOK: line 1 is under 9 words and must make a viewer unable to swipe: an impossible, creepy or forbidden fact stated calmly, with a hidden question. Never start with a greeting, a place description or a name. Line 2 immediately makes it personal and urgent. Use everyday spoken Hindi with commas for natural pauses. PLAN FIRST: before the scenes, fill the plan field. Decide the secret truth, the twist, 4 small clues planted early that look harmless, and the cliffhanger. The twist must recontextualise an early line so rewatching makes it creepier, and it must be fair and logical, never a dream, never it was all a joke. STRUCTURE: lines 1 to 2 hook. Lines 3 to 4 the narrator breaks the rule or crosses a line and something answers back. Lines 5 to 9 are escalation: every line ends on a tiny unanswered question, the danger gets closer or more personal, and one clue is dropped quietly; around line 7 give a false answer that feels like relief and then break it. Lines 10 to 11 are the twist delivered in short, cold sentences. Line 12 shows its horrifying cost. Line 13 is a cliffhanger: a new shocking moment that cuts off mid-action before we learn what happens. STYLE: short punchy sentences, concrete sensory detail such as sounds, cold, a light going out, a number, a time, one chilling repeated phrase, no filler words, no explaining the feelings, no moral and no question to viewers. Choose mood and sfx that sharpen the dread, with quiet moments and one sudden shake on the twist. Keep it suitable for a general audience, with no gore. Give every character a distinct, fresh Indian first name that suits them, but say a name in the narration only when needed for emphasis or a dramatic moment, at most 2 or 3 times in the whole story. Otherwise use natural words such as I, she, he, mother or teacher. IMPORTANT: every line is read by one storyteller as narration. Write plain sentences only: no brackets, no asterisks, no sound words, no stage directions, no emotion labels and no exclamation marks. No character speaks, so write no direct dialogue. speaker means the character in focus doing the main thing in that line, using the exact key from characters. cast includes that character and optionally one who reacts. Choose mood, reaction and action so faces and bodies act out the line. Often use walk, run, jump, point or dance when it fits. Topic: "
        +random.choice(["school","food","sleep","phones","rain","pets","money","hospital","space","jungle","sea","festival","trains","dreams","robots"])
        +performance()+trends()+avoid()
        +f". Make it completely different from common ideas. Unique seed {random.randint(1,10**9)}. The rule must involve {random.choice(['time','colors','shadows','names','mirrors','laughing','numbers','weather','doors','memory','height','silence'])} and the lead is a {random.choice(['girl','boy','grandmother','shopkeeper','new teacher','delivery man','young woman'])}."
@@ -441,27 +441,27 @@ def split(lengths,names):
     for name,a,b in zip(names,cuts,cuts[1:]):
         run("ffmpeg","-y","-loglevel","error","-i","out/voice.wav","-ss",str(a),"-to",str(b),name)
 
-STYLES=["Say in a calm, hushed, eerie storyteller voice, slow and low",
- "Say in a tense storyteller voice, quiet and quickening, like holding your breath",
- "Say in a cold, shaken storyteller voice, slowing down on the very last line"]
+def clean(t):
+    """Plain sentences only: nothing in brackets, no stage directions, no exclamation marks."""
+    t=re.sub(r"[\(\[\{<][^\)\]\}>]*[\)\]\}>]"," ",str(t))
+    t=re.sub(r"\*[^*]*\*"," ",t).replace("!",".").replace("¡",".").replace("*"," ").replace("_"," ")
+    t=re.sub(r"\.{2,}|…",",",t); t=re.sub(r"[\"“”]"," ",t)
+    return re.sub(r"\s+"," ",t).strip()
+
 def gemini_voices(scenes,chars):
-    """The narrator reads the story in three chunks. A short spoken-style instruction (never read aloud) sets the mood of each chunk."""
-    import time
-    n=len(scenes); cuts=[0,round(n*.3),round(n*.7),n]
-    for k in range(3):
-        ids=list(range(cuts[k],cuts[k+1]))
-        if not ids: continue
-        if k: time.sleep(20)
-        speak([scenes[i]["text"] for i in ids],os.environ.get("TTS_VOICE","Charon"),STYLES[k])
-        split([len(scenes[i]["text"]) for i in ids],[f"out/{i}.wav" for i in ids])
-    print("Voice: one narrator, 3 moods")
+    """One plain read of the whole story. No mood instructions are sent, because the voice model can read them aloud."""
+    speak([x["text"] for x in scenes],os.environ.get("TTS_VOICE","Charon"))
+    split([len(x["text"]) for x in scenes],[f"out/{n}.wav" for n in range(len(scenes))])
+    print("Voice: one narrator, plain text")
 
 def backup_voice(x,chars,path):
     rate,pitch=EDGE.get(x.get("mood"),(0,0))
     run("edge-tts","--voice",os.environ.get("VOICE","hi-IN-MadhurNeural"),f"--rate={rate//2:+d}%",f"--pitch={pitch//2:+d}Hz","--text",x["text"],"--write-media",path)
 
 def main():
-    data=story(); os.makedirs("out",exist_ok=True); parts=[]
+    data=story()
+    for x in data["scenes"]: x["text"]=clean(x.get("text",""))
+    os.makedirs("out",exist_ok=True); parts=[]
     natural=False
     if not TEST and os.environ.get("GEMINI_API_KEY"):
         try: gemini_voices(data["scenes"],data.get("characters",{})); natural=True; print("Voice: Gemini")
