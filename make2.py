@@ -1,4 +1,4 @@
-import re,os,sys,json,math,random,subprocess,urllib.request,urllib.error,urllib.parse,csv,datetime
+import functools,re,os,sys,json,math,random,subprocess,urllib.request,urllib.error,urllib.parse,csv,datetime
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 TEST="--test" in sys.argv
 W,H,F,K=1080,1920,24,1.5   # output size, fps, supersampling
@@ -10,6 +10,11 @@ EDGE={"happy":(8,4),"shock":(15,14),"sad":(-14,-8),"angry":(12,-4),"scared":(10,
 STORY={"title":"इस शहर में पलक झपकाना मना है","scenes":[dict(zip(["text","place","mood","action"],r)) for r in [('इस शहर में पलक झपकाना मना है।', 'day', 'happy', 'wave'), ('जो झपकाता है, वो अगली सुबह गायब हो जाता है।', 'day', 'sad', 'stand'), ('सब लोग आँखें खोलकर सोते हैं।', 'night', 'happy', 'stand'), ('दुकानदार आँखों पर टेप लगाकर बैठता है।', 'day', 'happy', 'wave'), ('लेकिन आज क्लास में मैंने पलक झपका दी।', 'day', 'shock', 'stand'), ('टीचर ने धीरे से मेरी तरफ़ देखा।', 'day', 'shock', 'stand'), ('मैं बिना रुके घर की तरफ़ भागा।', 'sunset', 'shock', 'walk'), ('रास्ते में हर कोई मुझे घूर रहा था।', 'sunset', 'sad', 'walk'), ('माँ ने कहा, आज रात सोना मत।', 'sunset', 'sad', 'stand'), ('रात के तीन बजे किसी ने दरवाज़ा खटखटाया।', 'night', 'shock', 'stand'), ('बाहर मेयर खड़ा था, हाथ में मेरी फ़ोटो लिए।', 'night', 'shock', 'stand'), ('उसने कहा, डरो मत, मुझे बस एक बात पूछनी है।', 'night', 'sad', 'stand'), ('तुमने पलक झपकाई... तो तुम गायब क्यों नहीं हुए?', 'night', 'shock', 'stand'), ('तभी मेयर ने खुद आँख मारी, और मुस्कुराया।', 'night', 'happy', 'jump')]]}
 
 STORY["backgrounds"]={"day":{"kind":"street"},"sunset":{"kind":"park","time":"sunset"},"night":{"kind":"street","time":"night"},"class":{"kind":"classroom"}}
+STORY["backgrounds"]["night"]=dict(kind="street",time="night",layers=[
+ dict(type="oval",points=[70,6,88,15],color="#fff3c4",anim="pulse"),dict(type="rect",points=[4,32,22,74],color="#1a1a30"),dict(type="rect",points=[78,26,96,74],color="#17172b"),
+ dict(type="rect",points=[8,40,12,44],color="#ffd45a",anim="flicker"),dict(type="rect",points=[84,36,89,41],color="#ffd45a",anim="blink"),
+ dict(type="poly",points=[30,20,36,24,32,27],color="#101018",anim="drift"),dict(type="poly",points=[50,12,57,16,52,19],color="#101018",anim="drift"),
+ dict(type="rect",points=[40,52,60,58],color="#e0245e",anim="flicker"),dict(type="line",points=[50,58,50,74],color="#222233",w=8)])
 DIALOGUE={3:("shop","दुकानदार ने मुझे आँखों के लिए टेप थमा दिया।"),5:("teacher","टीचर ने गुस्से से मेरी तरफ़ देखा।"),8:("mom","माँ घबराकर बोलीं कि आज रात सोना मत।"),11:("mayor","मेयर धीरे-धीरे चलकर मेरे पास आया।"),12:("mayor","उसने हैरानी से पूछा कि मैं गायब क्यों नहीं हुई।")}
 STORY["characters"]={"me":{"kind":"human","gender":"female","hairstyle":"long"},"mayor":{"gender":"male","kind":"human","hat":"tophat","shirt":"#333344","glasses":True},"teacher":{"gender":"female","kind":"human","hairstyle":"bun","shirt":"#8e55b0","glasses":True}}
 STORY["scenes"]+=[dict(STORY["scenes"][i],text=t) for i,t in ((11,"मैंने कहा, मुझे खुद नहीं पता क्यों।"),(12,"मेयर हँसा और बोला, क्योंकि नियम झूठा था।"),(13,"आप होते, तो क्या पलक झपकाते?"))]
@@ -28,6 +33,26 @@ for n,sc in enumerate(STORY["scenes"]):
 NAMES={"me":"रिया","mayor":"मेयर वर्मा","teacher":"मीना मैम","shop":"गोलू","mom":"माँ"}
 STORY["characters"].update({"shop":{"gender":"male","hat":"cap","shirt":"#2f9e6e"},"mom":{"gender":"female","hairstyle":"bun","shirt":"#e08a2e"}})
 for k,v in NAMES.items(): STORY["characters"][k]["display_name"]=v
+
+TEST_ANIM={
+ 0:dict(beats=[{"word":3,"do":"prop_in","arg":"eyes","pos":"high"},{"word":5,"do":"text_pop","arg":"forbidden"}],camera="push_in"),
+ 1:dict(beats=[{"word":3,"do":"prop_in","arg":"ghost"},{"word":3,"do":"flash"},{"word":5,"do":"prop_out","arg":"ghost"}],weather="leaves"),
+ 2:dict(beats=[{"word":2,"do":"dark"},{"word":5,"do":"prop_in","arg":"eyes"}],weather="fireflies",light="dim"),
+ 3:dict(beats=[{"word":4,"do":"prop_in","arg":"tape","pos":"right"}],camera="pan_left"),
+ 4:dict(beats=[{"word":5,"do":"flash"},{"word":5,"do":"punch"},{"word":5,"do":"shake"}],camera="static"),
+ 5:dict(beats=[{"word":2,"do":"zoom_face"},{"word":5,"do":"red"}]),
+ 6:dict(beats=[{"word":1,"do":"do","arg":"run"},{"word":4,"do":"glitch"}],weather="leaves",camera="handheld"),
+ 7:dict(beats=[{"word":4,"do":"prop_in","arg":"eyes","pos":"left"},{"word":6,"do":"prop_in","arg":"camera"}],camera="pan_right"),
+ 8:dict(beats=[{"word":1,"do":"prop_in","arg":"candle"},{"word":4,"do":"dark"},{"word":6,"do":"heartbeat"}]),
+ 9:dict(beats=[{"word":1,"do":"prop_in","arg":"clock"},{"word":6,"do":"prop_in","arg":"door"},{"word":6,"do":"shake"}],weather="rain",light="dark"),
+ 10:dict(beats=[{"word":1,"do":"prop_in","arg":"shadow"},{"word":6,"do":"prop_in","arg":"note"}],weather="fog",light="dark"),
+ 11:dict(beats=[{"word":1,"do":"heartbeat"},{"word":4,"do":"zoom_face"}],light="dark"),
+ 12:dict(beats=[{"word":5,"do":"glitch"},{"word":7,"do":"text_pop","arg":"vanished"}],light="red"),
+ 13:dict(beats=[{"word":3,"do":"punch"},{"word":3,"do":"light_on"},{"word":5,"do":"prop_in","arg":"cat"}]),
+ 16:dict(beats=[{"word":3,"do":"text_pop","arg":"blinked"}]),
+}
+STORY["custom_props"]={"tape":{"shapes":[{"type":"oval","points":[40,40,160,160],"color":"#d8c9a0"},{"type":"oval","points":[72,72,128,128],"color":"#3a3a40"},{"type":"rect","points":[10,92,52,108],"color":"#f2e6b8"}]}}
+for n,sc in enumerate(STORY["scenes"]): sc.update(TEST_ANIM.get(n,{}))
 
 STORY_MODELS=["gemini-flash-latest","gemini-3.5-flash","gemini-3.5-flash-lite","gemini-2.5-flash-lite"]
 def gemini_call(req):
@@ -128,9 +153,12 @@ def story():
        +performance()+trends()+avoid()
        +f". Make it completely different from common ideas. Unique seed {random.randint(1,10**9)}. The rule must involve {random.choice(['time','colors','shadows','names','mirrors','laughing','numbers','weather','doors','memory','height','silence'])} and the lead is a {random.choice(['girl','boy','grandmother','shopkeeper','new teacher','delivery man','young woman'])}."
        +" ALSO design the art for THIS story. Invent 5 to 7 different backgrounds matching the locations, and 4 to 6 characters. "
-       "Each background uses one ready-made location kind; pick the kind that truly matches the line. For every scene also write delivery: 2 to 5 English words describing exactly how the line is acted, such as whispering and trembling, bursting out laughing, slow suspicious tone, breathless panic. Never repeat a delivery and vary pace and energy. Colors are #rrggbb. Also write a catchy honest Hindi title under 70 characters, a 2 line Hindi description about this story, and 6 relevant hashtags. Return only JSON with plan first: {plan:{secret_truth,twist,clues:[4 strings],cliffhanger}, title, description, hashtags:[strings], backgrounds:{name:{kind:one of street,classroom,bedroom,kitchen,shop,hospital,park,office,station,beach,time:day or sunset or night,accent:color}}, "
+       "Each background uses one ready-made location kind; pick the kind that truly matches the line. For every scene also write delivery: 2 to 5 English words describing exactly how the line is acted, such as whispering and trembling, bursting out laughing, slow suspicious tone, breathless panic. Never repeat a delivery and vary pace and energy. ANIMATION DIRECTION: each scene is a tiny film timed to the spoken words. For each scene write 2 to 4 beats, each tied to the exact word (counting from 0 in that scene's text) at which something happens on screen. Visualise the literal nouns and verbs of the line: if a door opens, prop_in door on the word opens; if a light goes out, use dark; if someone is spotted, use zoom_face or the eyes prop; big reveals use flash, shake or punch; fear uses heartbeat or red; use text_pop with the twist word. Use the ready-made props and ALSO design 3 to 5 custom_props unique to this story, such as one specific object from it, using 6 to 20 simple shapes drawn back to front inside a 200 by 200 box, then use them by name in prop_in. Never put two prop_in beats on the same word, and use prop_out when an object should leave. Set weather, camera and light for every scene to build dread, changing them as the danger grows. Do not put sound or beat words in the story text. "
+       "BACKGROUNDS ARE DESIGNED BY YOU, never generic: for every background invent the exact location of this story (a clock tower square, a flooded library, a night bus, a rooftop, a school with a strange mural) and build it from 12 to 25 layers drawn back to front over the base. Coordinates are percentages of the whole frame, x 0 to 100 left to right and y 0 to 100 top to bottom; the ground starts near y 74 and characters stand around y 85, so keep the middle clear. Set kind to the closest ready-made one as a base, or to custom to start from your own sky and ground colours. Use real landmarks, depth and mood: large far shapes first, then mid buildings or furniture with lit windows, then small details, signs, lamps, cracks, stars and shadows. Give 2 to 5 layers an anim from sway, drift, pulse, blink, flicker or float (clouds drift, lamps flicker, signs blink, flags sway, a moon pulses). "
+       "Colors are #rrggbb. Also write a catchy honest Hindi title under 70 characters, a 2 line Hindi description about this story, and 6 relevant hashtags. Return only JSON with plan first: {plan:{secret_truth,twist,clues:[4 strings],cliffhanger}, title, description, hashtags:[strings], backgrounds:{name:{kind:one of street,classroom,bedroom,kitchen,shop,hospital,park,office,station,beach,custom,time:day or sunset or night,accent:color,sky:[top color,bottom color],ground:color,layers:[{{type:rect or oval or poly or line,points:[x1,y1,x2,y2,...],color:#rrggbb,w:line width,anim:none or sway or drift or pulse or blink or flicker or float}}]}}, "
        f"characters:{{name:{{display_name:a short first name in Hindi script,gender:male or female,kind:one of {KINDS},skin,shirt,pants,hair,hairstyle:one of {HAIR},hat:one of {HATS},glasses:bool,size:0.5 to 1.2}}}}, "
-       f"scenes:[{{text,sfx:one of none boom knock whoosh sting pop boing heartbeat (matching what happens, on about half the lines),delivery,speaker:name of the character saying it (the character in focus; include at least one male and one female character),reaction:mood of the listener,shake:true only on a big shocking moment,place:background name,cast:[1 or 2 character names, speaker first],mood:one of {MOODS},action:one of {ACTIONS}}}]}}. First character is the narrator.")
+       f"custom_props:{{name:{{shapes:[{{type:rect or oval or poly,points:[numbers],color:#rrggbb}}]}}}}, "
+       f"scenes:[{{text,beats:[{{word:number,do:one of {EFFECTS},arg:a prop name from {PROP_NAMES} or one of your custom_props for prop_in and prop_out; an action from {ACTIONS} for do; a mood from {MOODS} for mood; the word to show for text_pop,pos:optional left right center high or low}}],weather:one of {WEATHER},camera:one of {CAMERAS},light:one of {LIGHTS},sfx:one of none boom knock whoosh sting pop boing heartbeat,delivery,speaker:name of the character saying it (the character in focus; include at least one male and one female character),reaction:mood of the listener,shake:true only on a big shocking moment,place:background name,cast:[1 or 2 character names, speaker first],mood:one of {MOODS},action:one of {ACTIONS}}}]}}. First character is the narrator.")
     for attempt in range(3):
         r=urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{os.environ.get('GEMINI_MODEL','gemini-flash-latest')}:generateContent",
           data=json.dumps({"contents":[{"parts":[{"text":q}]}],"generationConfig":{"responseMimeType":"application/json"}}).encode(),
@@ -366,41 +394,379 @@ def font(n):
         if os.path.exists(p): return ImageFont.truetype(p,int(n*K),layout_engine=ImageFont.Layout.RAQM)
     sys.exit("No Hindi font found")
 
-def caption(d,text,t):
-    f=font(66*min(1,.8+t*1.5)); lines=[""]
-    for w in text.split():
-        c=(lines[-1]+" "+w).strip()
-        if d.textlength(c,font=f)>900*K and lines[-1]: lines.append(w)
-        else: lines[-1]=c
+_f0=font
+font=functools.lru_cache(maxsize=96)(lambda n:_f0(int(n)))
+
+# ================= per-word animation engine =================
+import functools
+EFFECTS=["prop_in","prop_out","text_pop","flash","shake","punch","zoom_face","dark","light_on","spot","red","glitch","heartbeat","freeze","do","mood"]
+PROP_NAMES=["door","window","clock","phone","key","lantern","mirror","envelope","box","eyes","shadow","footprints","cat","bat","moon","tree","candle","note","camera","hand","tv","fire","ghost"]
+WEATHER=["none","rain","snow","fog","leaves","fireflies"]; CAMERAS=["push_in","pull_out","pan_left","pan_right","handheld","static"]; LIGHTS=["normal","dim","dark","red"]
+FRONT={"phone","key","lantern","envelope","box","candle","note","hand","fire","bat"}
+DEFPOS={"door":(850,1280,1.75),"window":(200,980,1.5),"clock":(850,820,1.2),"phone":(780,1060,1.3),"key":(780,1150,1.2),"lantern":(800,1230,1.3),
+ "mirror":(840,1100,1.5),"envelope":(780,1100,1.2),"box":(800,1480,1.5),"eyes":(780,820,1.4),"shadow":(870,1500,1.5),"footprints":(540,1570,1.2),
+ "cat":(200,1500,1.2),"bat":(200,800,1.2),"moon":(860,700,1.5),"tree":(130,1330,1.8),"candle":(780,1450,1.5),"note":(780,1130,1.3),
+ "camera":(840,850,1.3),"hand":(900,1250,1.5),"tv":(820,1380,1.5),"fire":(800,1500,1.5),"ghost":(820,1000,1.5),"custom":(800,1150,1.6)}
+BEAT_SFX={"flash":"boom","shake":"boom","punch":"sting","glitch":"whoosh","text_pop":"pop","heartbeat":"heartbeat","zoom_face":"sting","prop_in":"pop"}
+PROP_SFX={"door":"knock","shadow":"sting","eyes":"sting","hand":"whoosh","bat":"whoosh","ghost":"sting","clock":"heartbeat","box":"sting","mirror":"sting"}
+
+@functools.lru_cache(maxsize=None)
+def _gmask(r):
+    m=Image.new("L",(2*r,2*r),0); d=ImageDraw.Draw(m)
+    for i in range(r,0,-6): d.ellipse((r-i,r-i,r+i,r+i),fill=int(255*(1-i/r)**2))
+    return m
+def glow(im,x,y,r,color,a=1.0):
+    r=max(20,int(r*K)//20*20); m=_gmask(r)
+    if a<.99: m=m.point(lambda v:int(v*a))
+    im.paste(color,(int(x*K)-r,int(y*K)-r,int(x*K)+r,int(y*K)+r),m)
+
+def draw_shapes(d,shapes,x,y,s):
+    for sh in (shapes or [])[:28]:
+        try:
+            p=[max(0,min(200,float(v)))-100 for v in sh["points"]]; c=col(sh.get("color"),(160,160,160))
+            q=S(*[(x+v*s) if i%2==0 else (y+v*s) for i,v in enumerate(p)])
+            if sh["type"]=="poly":
+                if len(q)>=6: d.polygon(q[:len(q)//2*2],fill=c)
+            else:
+                r=[min(q[0],q[2]),min(q[1],q[3]),max(q[0],q[2]),max(q[1],q[3])]
+                (d.ellipse if sh["type"]=="oval" else d.rectangle)(r,fill=c)
+        except (KeyError,TypeError,ValueError,IndexError): pass
+
+def draw_prop(im,d,name,x,y,s,age,t,custom=None):
+    ink=(30,25,40)
+    if name in("envelope","key","phone","lantern","box","ghost","eyes","note"): y+=math.sin(t*3+x)*10*s
+    if name=="bat": x=x-300+age*520; y+=math.sin(age*5)*50
+    if name=="tree": x+=math.sin(t*1.5)*4
+    def P(*v): return S(*[(x+n*s) if i%2==0 else (y+n*s) for i,n in enumerate(v)])
+    lw=max(2,int(4*s*K))
+    def R(c,a,b,e,f,r=8): d.rounded_rectangle(P(a,b,e,f),int(r*s*K),fill=c,outline=ink,width=lw)
+    def O(c,a,b,e,f,o=True): d.ellipse(P(a,b,e,f),fill=c,outline=ink if o else None,width=lw if o else 0)
+    def G(c,*v): d.polygon(P(*v),fill=c)
+    def L(c,*v,w=6): d.line(P(*v),fill=c,width=max(2,int(w*s*K)))
+    sn=math.sin
+    if name=="custom": draw_shapes(d,custom,x,y,s)
+    elif name=="door":
+        R((95,65,45),-100,-180,100,180,6); R((12,8,25),-82,-165,82,165,2)
+        a=min(1,age*1.1); c=math.cos(a*1.2)
+        if age>1.0:
+            for ex in(-30,30): O((255,235,110),ex-15,-45,ex+15,-15,False)
+        G((150,100,60),-82,-165,-82+164*c,-165+40*(1-c),-82+164*c,165-40*(1-c),-82,165)
+        O((250,205,70),-82+164*c-30*c,-8,-82+164*c-10*c,12)
+    elif name=="window":
+        R((50,40,60),-110,-120,110,120,6); R((22,28,70),-96,-106,96,106,2)
+        if int(t*5)%9==0: R((235,240,255),-96,-106,96,106,2)
+        if age>1.0:
+            O((6,6,14),-26,-76,26,-22,False); R((6,6,14),-40,-24,40,106,8)
+            for ex in(-12,12): O((255,255,255),ex-6,-56,ex+6,-44,False)
+        L((50,40,60),0,-106,0,106,w=8); L((50,40,60),-96,0,96,0,w=8)
+        G((150,40,60),-112,-122,-62,-122,-90,120,-112,120); G((150,40,60),112,-122,62,-122,90,120,112,120)
+    elif name=="clock":
+        O((245,240,225),-110,-110,110,110)
+        for k in range(12):
+            a=k*math.pi/6; L((40,35,45),sn(a)*85,-math.cos(a)*85,sn(a)*100,-math.cos(a)*100,w=7)
+        h=age*3.4; L((30,30,40),0,0,sn(h*3)*80,-math.cos(h*3)*80,w=9); L((30,30,40),0,0,sn(h/4)*55,-math.cos(h/4)*55,w=12); O((210,40,50),-10,-10,10,10)
+    elif name=="phone":
+        glow(im,x,y,190*s,(70,190,255),.55+.2*sn(t*8))
+        R((25,25,35),-60,-110,60,110,14); R((70,205,255),-50,-92,50,86,6)
+        R((255,255,255),-34,-40,34,-18,4); L((30,70,100),-32,10,32,10,w=5); L((30,70,100),-32,32,10,32,w=5); O((255,60,60),30,-118,62,-86)
+    elif name=="key":
+        O((235,190,60),-75,-30,-15,30); O((40,30,20),-60,-15,-30,15,False); R((235,190,60),-20,-9,95,9,3); R((235,190,60),62,9,76,34,2); R((235,190,60),82,9,94,28,2)
+    elif name=="lantern":
+        glow(im,x,y,240*s,(255,200,90),.7+.15*sn(t*13)); L((60,60,70),-30,-72,0,-115,30,-72,w=7)
+        R((60,60,70),-48,-72,48,82,8); R((255,214,110),-33,-54,33,62,4); L((60,60,70),0,-54,0,62,w=5)
+    elif name=="mirror":
+        O((220,180,60),-88,-138,88,138); O((170,215,235),-74,-124,74,124,False)
+        if age>0.9:
+            O((20,20,35),-28,-72,28,-18,False); R((20,20,35),-44,-20,44,100,10)
+            for ex in(-16,6): O((255,255,255),ex-4,-52,ex+14,-40,False)
+        L((255,255,255),-48,-90,-14,-112,w=8)
+    elif name=="envelope":
+        R((250,245,230),-92,-62,92,62,6); G((222,212,190),-92,-62,92,-62,0,12); L((150,140,120),-92,-62,0,12,92,-62,w=4); O((200,40,50),-17,-8,17,26)
+    elif name=="box":
+        lift=min(1,max(0,(age-.6)*1.5))
+        if lift>0: glow(im,x,y-30*s,280*s,(190,90,255),.85*lift)
+        R((140,90,55),-82,-20,82,84,6); R((110,70,40),-82,-20,82,0,3)
+        G((165,108,66),-90,-22-lift*14,90,-22-lift*14,72,-72-lift*62,-72,-72-lift*62); O((250,205,70),-11,-16,11,8)
+    elif name=="eyes":
+        glow(im,x,y,230*s,(255,40,40),.35)
+        blink=(t%2.6)<.14
+        for ex in(-75,75):
+            O((255,248,225),ex-48,-24 if not blink else -3,ex+48,24 if not blink else 3)
+            if not blink: O((205,20,30),ex-15,-15,ex+15,15,False); R((10,0,0),ex-4,-21,ex+4,21,1)
+    elif name=="shadow":
+        k=1+min(age,2)*.12
+        if int(t*10)%11==0: return
+        c=(8,6,16); G(c,-58*k,-232*k,58*k,-232*k,92*k,40,-92*k,40); O(c,-42*k,-312*k,42*k,-226*k,False)
+        L(c,-58*k,-210*k,-135*k,-60,-122*k,50,w=26); L(c,58*k,-210*k,135*k,-60,122*k,50,w=26)
+        for ex in(-24,8): O((255,255,255),ex*k,-282*k,(ex+16)*k,-268*k,False)
+    elif name=="footprints":
+        for i in range(min(10,int(age*5)+1)): px=-200+i*44; py=(i%2)*34-15; O((40,35,45),px-14,py-24,px+14,py+24,False)
+    elif name=="cat":
+        c=(12,10,18); O(c,-72,-20,62,92,False); O(c,28,-74,102,2,False); G(c,36,-58,44,-104,70,-68); G(c,84,-62,92,-104,106,-52)
+        L(c,-70,50,-125+sn(t*4)*22,-10,-100+sn(t*4)*30,-90,w=18)
+        for ex in(46,74): O((255,230,60),ex-6,-48,ex+8,-30,False)
+    elif name=="bat":
+        c=(20,15,30); f=sn(t*16)
+        G(c,-18,0,-120,-44-f*55,-86,18,-46,10); G(c,18,0,120,-44-f*55,86,18,46,10); O(c,-20,-16,20,24,False)
+        for ex in(-9,3): O((255,60,60),ex-1,-6,ex+7,2,False)
+    elif name=="moon":
+        glow(im,x,y,300*s,(200,210,255),.55); O((238,238,218),-100,-100,100,100,False)
+        for a,b,r in((-40,-30,22),(30,20,28),(-10,50,16)): O((208,208,186),a-r,b-r,a+r,b+r,False)
+    elif name=="tree":
+        c=(40,30,35); G(c,-32,160,-18,-40,18,-40,34,160)
+        for v in((0,-30,-90,-120,-140,-112),(0,-10,80,-110,132,-172),(-10,40,-100,-10,-172,-32),(8,30,100,-10,170,-30)): L(c,*v,w=14)
+        L(c,-90,-120,-120,-170,w=8); L(c,80,-110,60,-175,w=8)
+    elif name=="candle":
+        glow(im,x,y-20*s,230*s,(255,190,80),.7+.15*sn(t*17)); R((245,235,210),-19,-10,19,100,3)
+        G((255,200,60),-11,-10,0,-62-sn(t*15)*8,11,-10); G((255,250,200),-5,-10,0,-38,5,-10)
+    elif name=="note":
+        R((245,238,210),-72,-92,72,92,3)
+        for yy in(-58,-30,-2): L((120,110,90),-52,yy,52,yy,w=4)
+        L((200,30,40),-46,30,-12,62,20,26,52,64,w=7)
+    elif name=="camera":
+        L((60,65,75),-70,0,-112,64,w=14); R((60,65,75),-72,-38,52,38,8); O((20,25,35),42,-28,98,28); O((110,190,255),58,-12,82,12,False)
+        if int(t*2)%2==0: O((255,40,40),-62,-30,-46,-14,False)
+    elif name=="hand":
+        sk=(235,190,150); R(sk,30,-30,300,30,10); O(sk,-44,-48,44,48)
+        for k in range(4):
+            fy=-40+k*27; fx=-125+sn(t*5+k)*8; R(sk,fx,fy-9,-30,fy+9,8)
+        R(sk,-60,34,-6,52,8)
+    elif name=="tv":
+        L((60,55,50),0,-82,-52,-134,w=5); L((60,55,50),0,-82,52,-138,w=5)
+        R((80,70,65),-112,-82,112,82,10); R((205,205,210),-94,-64,70,64,4)
+        rg=random.Random(int(t*15))
+        for _ in range(60):
+            a=rg.randint(-92,66); b=rg.randint(-62,60); g=rg.randint(60,40+190); d.rectangle(P(a,b,a+18,b+8),fill=(g,g,g))
+        O((200,60,60),84,-40,102,-22); O((200,200,60),84,-10,102,8)
+    elif name=="fire":
+        glow(im,x,y-40*s,280*s,(255,140,40),.75+.15*sn(t*14))
+        for i,(ox,hh,cc) in enumerate(((-45,110,(255,110,30)),(0,150,(255,150,30)),(45,100,(255,100,30)))):
+            w=sn(t*12+i)*10; G(cc,ox-36,60,ox-18+w,-hh*.4,ox+w*1.4,-hh,ox+20+w,-hh*.3,ox+36,60)
+        G((255,230,120),-16,60,0,-60+sn(t*10)*8,16,60)
+    elif name=="ghost":
+        c=(245,248,255); O(c,-62,-112,62,12,False); G(c,-62,-50,62,-50,62,112,36,84,10,114,-16,84,-40,114,-62,92)
+        for ex in(-30,14): O((20,20,30),ex,-70,ex+16,-44,False)
+        O((20,20,30),-12,-34,12,-6,False)
+        glow(im,x,y,200*s,(200,220,255),.25)
+
+def easeback(p):
+    p=max(0,min(1,p)); return 1+2.7*(p-1)**3+1.7*(p-1)**2
+
+def prep(sc,dur):
+    w=str(sc.get("text","")).split() or ["."]; tot=max(1,sum(len(x)+1 for x in w)); lead=min(.25,dur*.05); span=max(.5,dur-lead-.35); acc=0; ts=[]
+    for x in w: ts.append(lead+span*acc/tot); acc+=len(x)+1
+    sc["_words"]=w; sc["_wt"]=ts; sc["_dur"]=dur
+    bs=[]
+    for b in (sc.get("beats") or [])[:6]:
+        if not isinstance(b,dict): continue
+        try: wi=max(0,min(len(w)-1,int(b.get("word",0))))
+        except (TypeError,ValueError): wi=0
+        do=str(b.get("do","")).strip().lower()
+        if do in EFFECTS: bs.append({"t":ts[wi],"do":do,"arg":str(b.get("arg","")).strip().lower(),"pos":str(b.get("pos","")).strip().lower(),"word":w[wi]})
+    sc["_beats"]=sorted(bs,key=lambda b:b["t"])
+    fx=[]
+    if sc.get("sfx") in SFX and sc.get("sfx")!="none": fx.append((0.0,sc["sfx"]))
+    elif sc.get("shake"): fx.append((0.0,"boom"))
+    for b in sc["_beats"][:4]:
+        e=PROP_SFX.get(b["arg"]) if b["do"]=="prop_in" else BEAT_SFX.get(b["do"])
+        if e in SFX: fx.append((b["t"],e))
+    sc["_fx"]=fx[:5]
+
+def weather_draw(d,im,kind,t):
+    if kind=="rain":
+        for k in range(150):
+            x=(k*97+t*160)%1180-50; y=((k*53+t*1900)%2100)-80; d.line(S(x,y,x-14,y+54),fill=(205,220,245),width=int(3*K))
+    elif kind=="snow":
+        for k in range(110):
+            x=(k*131+math.sin(t*1.5+k)*45)%1080; y=(k*71+t*170)%2000; r=3+k%5; d.ellipse(S(x-r,y-r,x+r,y+r),fill=(250,252,255))
+    elif kind=="leaves":
+        for k in range(36):
+            x=(k*149+t*190+math.sin(t*2+k)*70)%1260-90; y=(k*83+t*240)%2100-60; r=7+k%6
+            d.ellipse(S(x-r*1.6,y-r,x+r*1.6,y+r),fill=[(205,110,35),(170,70,30),(225,160,50)][k%3])
+    elif kind=="fireflies":
+        for k in range(16):
+            x=(k*173+math.sin(t*.8+k)*90)%1080; y=900+((k*89)%650)+math.sin(t*1.1+k*2)*50
+            glow(im,x,y,34,(255,240,120),.55+.45*math.sin(t*5+k))
+
+_VIG={}
+def finish(im,sc,t,fx):
+    """Screen-space effects on a W x H image."""
+    if fx.get("fog"):
+        m=Image.new("L",(W//6,H//6),0); dm=ImageDraw.Draw(m)
+        for k in range(7):
+            cx=(k*57+t*14)%(W//6+60)-30; cy=H//6*(.5+.38*math.sin(k*1.9)); dm.ellipse((cx-60,cy-14,cx+60,cy+14),fill=150)
+        m=m.filter(ImageFilter.GaussianBlur(7)).resize((W,H),Image.BILINEAR); im.paste((205,210,222),(0,0,W,H),m)
+    dk=fx.get("dark",0)
+    if dk>.02:
+        m=Image.new("L",(W//6,H//6),int(255*dk)); 
+        if fx.get("spot"):
+            sx,sy,r=fx["spot"]; ImageDraw.Draw(m).ellipse(((sx-r)/6,(sy-r)/6,(sx+r)/6,(sy+r)/6),fill=int(255*dk*.12))
+        m=m.filter(ImageFilter.GaussianBlur(6)).resize((W,H),Image.BILINEAR); im.paste((3,5,18),(0,0,W,H),m)
+    if fx.get("red",0)>0: im.paste((210,15,25),(0,0,W,H),Image.new("L",(W,H),int(fx["red"]*70*(.55+.45*abs(math.sin(t*4))))))
+    key=int(fx.get("vig",70))//10
+    if key not in _VIG:
+        m=Image.new("L",(W//8,H//8),255); ImageDraw.Draw(m).ellipse((-W//30,-H//30,W//8+W//30,H//8+H//30),fill=0)
+        _VIG[key]=m.filter(ImageFilter.GaussianBlur(9)).resize((W,H),Image.BILINEAR).point(lambda v,k=key:int(v*k/10*1.0))
+    im.paste((0,0,0),(0,0,W,H),_VIG[key])
+    if fx.get("glitch",0)>0:
+        rg=random.Random(int(t*20))
+        for _ in range(7):
+            y0=rg.randint(0,H-120); h=rg.randint(20,110); dx=rg.randint(-70,70)
+            strip=im.crop((0,y0,W,y0+h)); im.paste(strip,(dx,y0))
+    if fx.get("flash",0)>0: im.paste((255,255,255),(0,0,W,H),Image.new("L",(W,H),int(255*min(1,fx["flash"]))))
+    return im
+
+# ===== Gemini-designed backgrounds =====
+def _pts(l,t):
+    try: v=[max(-20,min(120,float(x))) for x in l["points"]]
+    except (KeyError,TypeError,ValueError): return None
+    an=str(l.get("anim","none")); dx=dy=0.0; sc=1.0
+    if an=="sway": dx=math.sin(t*1.6+len(v))*1.8
+    elif an=="float": dy=math.sin(t*1.3+len(v))*1.6
+    elif an=="drift": dx=((t*3.2+v[0])%140)-v[0]-20
+    elif an=="pulse": sc=1+.12*math.sin(t*3)
+    if sc!=1.0 and len(v)>=2:
+        cx=sum(v[0::2])/len(v[0::2]); cy=sum(v[1::2])/len(v[1::2]); v=[(cx+(x-cx)*sc) if i%2==0 else (cy+(x-cy)*sc) for i,x in enumerate(v)]
+    return [(x+dx)/100*W if i%2==0 else (x+dy)/100*H for i,x in enumerate(v)]
+def paint(d,l,t=0.0):
+    an=str(l.get("anim","none")); c=col(l.get("color"),(150,150,150))
+    if an=="blink" and int(t*1.4)%4==0: return
+    if an=="flicker": c=tuple(int(x*(.35+.65*abs(math.sin(t*9)*math.sin(t*5.3)))) for x in c)
+    q=_pts(l,t)
+    if not q or len(q)<4: return
+    try:
+        q=S(*q); ty=l.get("type")
+        if ty=="line": d.line(q[:4],fill=c,width=max(2,int(float(l.get("w",6))*K)))
+        elif ty=="poly" and len(q)>=6: d.polygon(q[:len(q)//2*2],fill=c)
+        elif ty in("rect","oval"):
+            r=[min(q[0],q[2]),min(q[1],q[3]),max(q[0],q[2]),max(q[1],q[3])]
+            (d.ellipse if ty=="oval" else d.rectangle)(r,fill=c)
+    except (TypeError,ValueError): pass
+def design_bg(b):
+    """Ready-made base (or a plain sky+ground canvas) plus the layers Gemini drew for THIS story. Returns (image, animated layers)."""
+    layers=[l for l in (b.get("layers") or []) if isinstance(l,dict)][:45]
+    if b.get("kind") in LOCS: im=background(b)
+    elif layers:
+        im=Image.new("RGB",(int(W*K),int(H*K))); d=ImageDraw.Draw(im)
+        sky=b.get("sky") if isinstance(b.get("sky"),list) and len(b["sky"])>=2 else []
+        a=col(sky[0] if sky else None,SKY.get(b.get("time"),SKY["night"])[0]); z=col(sky[1] if sky else None,SKY.get(b.get("time"),SKY["night"])[1])
+        for y in range(0,H,6): d.rectangle(S(0,y,W,y+6),fill=tuple(int(p+(q-p)*y/H*1.3) if y/H<.77 else p for p,q in zip(a,z)))
+        g=col(b.get("ground"),(60,60,70)); d.rectangle(S(0,int(H*.74),W,H),fill=g); d.rectangle(S(0,int(H*.74),W,int(H*.74)+10),fill=tuple(int(x*.6) for x in g))
+    else: im=background(dict(b,kind="street"))
+    d=ImageDraw.Draw(im); live=[]
+    for l in layers:
+        if str(l.get("anim","none")) in("sway","drift","pulse","blink","flicker","float"): live.append(l)
+        else: paint(d,l)
+    return im,live
+
+def caption(d,text,t,cur=-1):
+    f=font(66*min(1,.8+t*1.5)); words=text.split() or ["."]; lines=[[]]
+    for w in words:
+        if lines[-1] and d.textlength(" ".join(lines[-1]+[w]),font=f)>900*K: lines.append([w])
+        else: lines[-1].append(w)
     box(d,(50,170,1030,230+len(lines)*105),(30,25,55),40,8)
+    sp=d.textlength(" ",font=f); idx=0
     for i,l in enumerate(lines):
-        d.text(S(540,252+i*105),l,font=f,anchor="mm",fill=(255,230,80) if i%2 else (255,255,255))
+        x=540*K-(sum(d.textlength(w,font=f) for w in l)+sp*(len(l)-1))/2
+        for w in l:
+            c=(255,230,80) if idx==cur else ((255,255,255) if idx<cur else (200,200,222))
+            d.text((int(x),int((252+i*105)*K)),w,font=f,anchor="lm",fill=c)
+            x+=d.textlength(w,font=f)+sp; idx+=1
 
 def render(sc,t,p,bg,chars):
     im=bg.copy(); d=ImageDraw.Draw(im)
+    for l in sc.get('_abg',[]): paint(d,l,t)
     names=list(chars); lead=names[0] if names else None; who=sc.get("speaker")
     others=[n for n in [who]+list(sc.get("cast",[])) if n in chars and n!=lead]
     mood,action=sc.get("mood","happy"),sc.get("action","stand")
+    ez=lambda v:max(0.0,min(1.0,v))
+    # ---- what the story beats are doing right now
+    props={}; flash=shk=punch=zf=red=glitch=0.0; dark=0.0; spot=False; hb=False; freeze=None; pops=[]
+    light=sc.get("light") if sc.get("light") in LIGHTS else "normal"
+    dark={"dim":.35,"dark":.62}.get(light,0.0); spot=light=="dark"; red=1.0 if light=="red" else 0.0
+    for b in sc.get("_beats",[]):
+        a=t-b["t"]
+        if a<0: continue
+        do=b["do"]
+        if do=="prop_in": props[b["arg"]]=(b["t"],b["pos"])
+        elif do=="prop_out": props.pop(b["arg"],None)
+        elif do=="flash" and a<.5: flash=max(flash,(1-a/.5)*(1 if int(a*12)%2==0 else .45))
+        elif do=="shake" and a<.7: shk=max(shk,1-a/.7)
+        elif do=="punch" and a<.6: punch=max(punch,1-a/.6)
+        elif do=="zoom_face": zf=ez(a/.5)
+        elif do=="dark": dark=.66*ez(a/.5); spot=False
+        elif do=="spot": dark=.72*ez(a/.5); spot=True
+        elif do=="light_on": dark*=1-ez(a/.4); spot=False; red=0.0
+        elif do=="red": red=ez(a/.3)
+        elif do=="glitch" and a<.5: glitch=1.0
+        elif do=="heartbeat": hb=True
+        elif do=="freeze": freeze=b["t"]
+        elif do=="do" and b["arg"] in ACTIONS: action=b["arg"]
+        elif do=="mood" and b["arg"] in MOODS: mood=b["arg"]
+        elif do=="text_pop" and a<.95: pops.append((b["arg"] or b["word"],a))
+    if sc.get("shake") and t<.7: shk=max(shk,1-t/.7)
+    custom=sc.get("_custom") or {}
+    def draw_props(front):
+        for name,(t0,pos) in list(props.items()):
+            kind=name if name in PROP_NAMES else "custom"
+            if kind=="custom" and not isinstance(custom.get(name),dict): continue
+            if (kind in FRONT)!=front: continue
+            x,y,sz=DEFPOS[kind]
+            if pos=="left": x=230
+            elif pos=="right": x=850
+            elif pos=="center": x=540
+            if pos=="high": y-=250
+            elif pos=="low": y+=120
+            age=t-t0
+            draw_prop(im,d,kind,x,y,sz*easeback(age/.35),age,t,(custom.get(name) or {}).get("shapes"))
+    draw_props(False)
     def size(c):
         try: return max(.5,min(1.2,float(c.get("size",1))))
         except (TypeError,ValueError): return 1
     people=([lead] if lead else [])+others[:1]
+    fk=people.index(who) if who in people else 0
+    fx_x=540; fx_y=1100; scale_f=1.05
     for k,n in enumerate(people or [None]):
-        c=chars.get(n,{}); talking=n==who
+        c=chars.get(n,{}); talking=k==fk
         x=540 if len(people)<2 else (300,780)[k]
         act=action if talking else ("jump" if sc.get("shake") and t<.9 else "stand")
         face=mood if talking else sc.get("reaction","shock")
+        tt=t+k*.7
+        if freeze is not None and talking: act="stand"; tt=freeze
         if act in("walk","run"): x+=(-1 if k==0 else 1)*max(0,1-p*1.6)*(520 if act=="run" else 360)
         scale=(1.05 if talking else .85)*size(c)
-        hero(d,x,1650,scale,t+k*.7,face,act,dict(c))
-    if sc.get("shake") and t<.7:
-        j=int(22*K*(1-t/.7)); im=im.transform(im.size,Image.AFFINE,(1,0,math.sin(t*80)*j,0,1,math.cos(t*65)*j))
-    style=len(sc.get("text",""))%3
-    z=[1+.1*p,1.12-.1*p,1.04+.14*min(1,p*5)][style]; w,h=im.width/z,im.height/z; cx,cy=im.width/2,im.height*.68
-    l,u=cx-w/2,cy-h*.68
+        hero(d,x,1650,scale,tt,face,act,dict(c))
+        if talking: fx_x=x; fx_y=1650-470*scale; scale_f=scale
+    draw_props(True)
+    weather=sc.get("weather") if sc.get("weather") in WEATHER else "none"
+    weather_draw(d,im,weather,t)
+    if shk>0:
+        j=int(24*K*shk); im=im.transform(im.size,Image.AFFINE,(1,0,math.sin(t*80)*j,0,1,math.cos(t*65)*j))
+    # ---- camera
+    cam=sc.get("camera") if sc.get("camera") in CAMERAS else ["push_in","pull_out","push_in"][len(sc.get("text",""))%3]
+    z={"push_in":1+.12*p,"pull_out":1.14-.12*p,"pan_left":1.1,"pan_right":1.1,"handheld":1.06,"static":1.0}[cam]
+    cxo=cyo=0.0
+    if cam=="pan_left": cxo=-(p-.5)*120*K
+    if cam=="pan_right": cxo=(p-.5)*120*K
+    if cam=="handheld": cxo=math.sin(t*2.3)*10*K; cyo=math.cos(t*1.9)*8*K
+    z+=.22*punch+.55*zf+(.03*max(0,math.sin(t*7))**6 if hb else 0)
+    cx0,cy0=im.width/2,im.height*.68
+    cx=cx0+(fx_x*K-cx0)*zf; cy=cy0+(fx_y*K-cy0)*zf; an=.68-.2*zf
+    w,h=im.width/z,im.height/z
+    l=min(max(cx-w/2+cxo,0),im.width-w); u=min(max(cy-h*an+cyo,0),im.height-h)
     im=im.resize((W,H),Image.BILINEAR,box=(l,u,l+w,u+h))
+    fx={"dark":dark,"red":red,"glitch":glitch,"flash":flash,"fog":weather=="fog","vig":(95 if hb else 55)+(35*max(0,math.sin(t*7))**6 if hb else 0)}
+    if spot: fx["spot"]=((fx_x*K-l)/w*W,(fx_y*K-u)/h*H,330*K*W/w)
+    im=finish(im,sc,t,fx)
     ov=Image.new("RGB",(int(W*K),int(H*K))); ov.paste(im.resize(ov.size,Image.NEAREST))
-    caption(ImageDraw.Draw(ov),sc["text"],t)
+    od=ImageDraw.Draw(ov)
+    cur=-1
+    for i,wt in enumerate(sc.get("_wt",[])):
+        if t>=wt: cur=i
+    caption(od,sc["text"],t,cur)
+    for word,a in pops:
+        s=easeback(a/.25)*(1-ez((a-.7)/.25))
+        if s>.02: od.text(S(540,1020),str(word).upper()[:18],font=font(150*s),anchor="mm",fill=(255,255,255),stroke_width=int(12*K),stroke_fill=(190,20,40))
     return ov.resize((W,H),Image.LANCZOS)
 
 def gender(c): return "female" if str(c.get("gender","")).lower()=="female" else "male"
@@ -472,7 +838,8 @@ def main():
         elif TEST: run("ffmpeg","-y","-loglevel","error","-f","lavfi","-i","anullsrc=r=24000:cl=mono","-t","3.3",a)
         else: backup_voice(sc,data.get("characters",{}),a)
         dur=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",a]))+(0 if natural else .2)
-        N=math.ceil(dur*F); bgs=data.get("backgrounds",{}); bg=background(dict(bgs.get(sc.get("place"),{}),name=sc.get("place"),seed=data["title"]))
+        sc['_custom']=data.get('custom_props') if isinstance(data.get('custom_props'),dict) else {}; prep(sc,dur)
+        N=math.ceil(dur*F); bgs=data.get("backgrounds",{}); bg,sc['_abg']=design_bg(dict(bgs.get(sc.get("place"),{}),name=sc.get("place"),seed=data["title"]))
         p=subprocess.Popen(["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{W}x{H}","-r",str(F),"-i","-","-i",a,"-af","apad","-shortest","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-ar","44100","-ac","2",v],stdin=subprocess.PIPE)
         for i in range(N):
             im=render(sc,i/F,i/N,bg,data.get("characters",{}))
@@ -480,9 +847,14 @@ def main():
             p.stdin.write(im.tobytes())
         p.stdin.close()
         if p.wait(): sys.exit("ffmpeg failed")
-        effect=str(sc.get("sfx") or ("boom" if sc.get("shake") else "none"))
-        if effect in SFX:
-            run("ffmpeg","-y","-loglevel","error","-i",v,"-f","lavfi","-i",f"aevalsrc='{SFX[effect]}':s=44100:d=0.9","-filter_complex","[1:a]volume=0.5[e];[0:a][e]amix=inputs=2:duration=first:normalize=0[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-ar","44100","-ac","2",f"out/b{n}.mp4")
+        fxs=sc.get("_fx",[])
+        if fxs:
+            ins=["-i",v]; fc=[]; labs=["[0:a]"]
+            for j,(ft,effect) in enumerate(fxs):
+                ins+=["-f","lavfi","-i",f"aevalsrc='{SFX[effect]}':s=44100:d=0.9"]
+                fc.append(f"[{j+1}:a]volume=0.5,adelay={int(ft*1000)}:all=1[e{j}]"); labs.append(f"[e{j}]")
+            fc.append("".join(labs)+f"amix=inputs={len(labs)}:duration=first:normalize=0[a]")
+            run("ffmpeg","-y","-loglevel","error",*ins,"-filter_complex",";".join(fc),"-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-ar","44100","-ac","2",f"out/b{n}.mp4")
             os.replace(f"out/b{n}.mp4",v)
         parts.append(f"file '{n}.mp4'")
     open("out/list.txt","w").write("\n".join(parts))
