@@ -54,6 +54,7 @@ TEST_ANIM={
 STORY["custom_props"]={"tape":{"shapes":[{"type":"oval","points":[40,40,160,160],"color":"#d8c9a0"},{"type":"oval","points":[72,72,128,128],"color":"#3a3a40"},{"type":"rect","points":[10,92,52,108],"color":"#f2e6b8"}]}}
 for n,sc in enumerate(STORY["scenes"]): sc.update(TEST_ANIM.get(n,{}))
 
+STORY["scenes"]=STORY["scenes"][:10]
 STORY_MODELS=["gemini-flash-latest","gemini-3.5-flash","gemini-3.5-flash-lite","gemini-2.5-flash-lite"]
 def gemini_call(req):
     """Retry when Gemini is busy; for story requests, switch to other models if one stays overloaded."""
@@ -148,7 +149,8 @@ def story():
     if TEST: return STORY
     if not key: sys.exit("GEMINI_API_KEY is missing. Add it under Settings > Secrets and variables > Actions.")
     q=("Write an original family-friendly 'In this town...' short story in natural spoken Hindi (Devanagari). "
-       "13 scenes of 6 to 9 words, no more than 105 words in total: a gripping mystery-thriller that takes under one minute to read at a relaxed pace. Introduce new characters as new situations arise (4 to 6 characters in total) and use at least 5 different backgrounds. HOOK: line 1 is under 9 words and must make a viewer unable to swipe: an impossible, creepy or forbidden fact stated calmly, with a hidden question. Never start with a greeting, a place description or a name. Line 2 immediately makes it personal and urgent. Use everyday spoken Hindi with commas for natural pauses. PLAN FIRST: before the scenes, fill the plan field. Decide the secret truth, the twist, 4 small clues planted early that look harmless, and the cliffhanger. The twist must recontextualise an early line so rewatching makes it creepier, and it must be fair and logical, never a dream, never it was all a joke. STRUCTURE: lines 1 to 2 hook. Lines 3 to 4 the narrator breaks the rule or crosses a line and something answers back. Lines 5 to 9 are escalation: every line ends on a tiny unanswered question, the danger gets closer or more personal, and one clue is dropped quietly; around line 7 give a false answer that feels like relief and then break it. Lines 10 to 11 are the twist delivered in short, cold sentences. Line 12 shows its horrifying cost. Line 13 is a cliffhanger: a new shocking moment that cuts off mid-action before we learn what happens. STYLE: short punchy sentences, concrete sensory detail such as sounds, cold, a light going out, a number, a time, one chilling repeated phrase, no filler words, no explaining the feelings, no moral and no question to viewers. Choose mood and sfx that sharpen the dread, with quiet moments and one sudden shake on the twist. Keep it suitable for a general audience, with no gore. Give every character a distinct, fresh Indian first name that suits them, but say a name in the narration only when needed for emphasis or a dramatic moment, at most 2 or 3 times in the whole story. Otherwise use natural words such as I, she, he, mother or teacher. IMPORTANT: every line is read by one storyteller as narration. Write plain sentences only: no brackets, no asterisks, no sound words, no stage directions, no emotion labels and no exclamation marks. No character speaks, so write no direct dialogue. speaker means the character in focus doing the main thing in that line, using the exact key from characters. cast includes that character and optionally one who reacts. Choose mood, reaction and action so faces and bodies act out the line. Often use walk, run, jump, point or dance when it fits. Topic: "
+       "9 or 10 scenes of 4 to 8 words, no more than 58 words in total: a fast mystery-thriller that lasts about 30 seconds, because a short video is watched to the end. "
+       "Introduce new characters as new situations arise (4 to 6 characters in total) and use at least 5 different backgrounds. RETENTION RULES, the most important part: the video must be impossible to leave and fun to replay. HOOK: line 1 drops the viewer into the scariest or most impossible moment already happening, under 8 words, never background or setup. Never start with a greeting, a place description or a name. Line 2 raises the stakes with a countdown, a rule or a deadline. There is exactly ONE big question, raised in line 1 or 2 and answered only in the second-last line. Every line after that must add a NEW shocking detail or reversal and end on a tiny unanswered question; never explain, never slow down, no calm filler lines. Around line 5 give a false answer that feels like relief, then break it in the next line. The twist near the end must recontextualise line 1 so rewatching feels creepier. The LAST line must loop: finish it so it flows straight back into line 1 and makes the viewer replay, for example by ending on the opening words as a half-sentence, with no goodbye and no question to viewers. Use everyday spoken Hindi with commas for natural pauses. PLAN FIRST: before the scenes, fill the plan field with the one big question, its answer, the twist, the loop, and 4 small clues planted early. The twist must be fair and logical, never a dream, never it was all a joke. STYLE: short punchy sentences, concrete sensory detail such as sounds, cold, a light going out, a number, a time, one chilling repeated phrase, no filler words, no explaining the feelings, no moral and no question to viewers. Choose mood and sfx that sharpen the dread, with one sudden shake on the twist. Keep it suitable for a general audience, with no gore. Give every character a distinct, fresh Indian first name that suits them, but say a name in the narration only when needed for emphasis or a dramatic moment, at most 2 or 3 times in the whole story. Otherwise use natural words such as I, she, he, mother or teacher. IMPORTANT: every line is read by one storyteller as narration. Write plain sentences only: no brackets, no asterisks, no sound words, no stage directions, no emotion labels and no exclamation marks. No character speaks, so write no direct dialogue. speaker means the character in focus doing the main thing in that line, using the exact key from characters. cast includes that character and optionally one who reacts. Choose mood, reaction and action so faces and bodies act out the line. Often use walk, run, jump, point or dance when it fits. Topic: "
        +random.choice(["school","food","sleep","phones","rain","pets","money","hospital","space","jungle","sea","festival","trains","dreams","robots"])
        +performance()+trends()+avoid()
        +f". Make it completely different from common ideas. Unique seed {random.randint(1,10**9)}. The rule must involve {random.choice(['time','colors','shadows','names','mirrors','laughing','numbers','weather','doors','memory','height','silence'])} and the lead is a {random.choice(['girl','boy','grandmother','shopkeeper','new teacher','delivery man','young woman'])}."
@@ -164,7 +166,7 @@ def story():
           data=json.dumps({"contents":[{"parts":[{"text":q}]}],"generationConfig":{"responseMimeType":"application/json"}}).encode(),
           headers={"Content-Type":"application/json","x-goog-api-key":key})
         data=json.loads(json.load(gemini_call(r))["candidates"][0]["content"]["parts"][0]["text"])
-        if 11<=len(data["scenes"])<=14 and sum(len(str(x.get("text","")).split()) for x in data["scenes"])<=115 and data.get("backgrounds") and data.get("characters") and data.get("title") not in [h.get("title") for h in past()]:
+        if 9<=len(data["scenes"])<=11 and sum(len(str(x.get("text","")).split()) for x in data["scenes"])<=70 and data.get("backgrounds") and data.get("characters") and data.get("title") not in [h.get("title") for h in past()]:
             keys={str(k).strip().lower():k for k in data["characters"]}; lead=next(iter(data["characters"]))
             for x in data["scenes"]: x["speaker"]=keys.get(str(x.get("speaker","")).strip().lower())
             if all(x["speaker"] for x in data["scenes"]): return data
@@ -749,7 +751,7 @@ def render(sc,t,p,bg,chars):
     if cam=="pan_left": cxo=-(p-.5)*120*K
     if cam=="pan_right": cxo=(p-.5)*120*K
     if cam=="handheld": cxo=math.sin(t*2.3)*10*K; cyo=math.cos(t*1.9)*8*K
-    z+=.22*punch+.55*zf+(.03*max(0,math.sin(t*7))**6 if hb else 0)
+    z+=(.05*max(0,1-(t%1.7)/.22) if t>.5 else 0)+.22*punch+.55*zf+(.03*max(0,math.sin(t*7))**6 if hb else 0)
     cx0,cy0=im.width/2,im.height*.68
     cx=cx0+(fx_x*K-cx0)*zf; cy=cy0+(fx_y*K-cy0)*zf; an=.68-.2*zf
     w,h=im.width/z,im.height/z
@@ -766,7 +768,8 @@ def render(sc,t,p,bg,chars):
     caption(od,sc["text"],t,cur)
     for word,a in pops:
         s=easeback(a/.25)*(1-ez((a-.7)/.25))
-        if s>.02: od.text(S(540,1020),str(word).upper()[:18],font=font(150*s),anchor="mm",fill=(255,255,255),stroke_width=int(12*K),stroke_fill=(190,20,40))
+        wd=str(word).upper()[:18]
+        if s>.02: od.text(S(540,1020),wd,font=font(150*s*min(1,8.5/max(1,len(wd)))),anchor="mm",fill=(255,255,255),stroke_width=int(12*K),stroke_fill=(190,20,40))
     return ov.resize((W,H),Image.LANCZOS)
 
 def gender(c): return "female" if str(c.get("gender","")).lower()=="female" else "male"
@@ -839,6 +842,7 @@ def main():
         else: backup_voice(sc,data.get("characters",{}),a)
         dur=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",a]))+(0 if natural else .2)
         sc['_custom']=data.get('custom_props') if isinstance(data.get('custom_props'),dict) else {}; prep(sc,dur)
+        if n==0: sc['_beats']=[{'t':0.05,'do':'punch','arg':'','pos':'','word':''},{'t':0.05,'do':'shake','arg':'','pos':'','word':''}]+sc['_beats']; sc['_fx']=[(0.0,'boom')]+sc['_fx'][:4]
         N=math.ceil(dur*F); bgs=data.get("backgrounds",{}); bg,sc['_abg']=design_bg(dict(bgs.get(sc.get("place"),{}),name=sc.get("place"),seed=data["title"]))
         p=subprocess.Popen(["ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{W}x{H}","-r",str(F),"-i","-","-i",a,"-af","apad","-shortest","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-ar","44100","-ac","2",v],stdin=subprocess.PIPE)
         for i in range(N):
