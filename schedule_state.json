@@ -1,14 +1,20 @@
 {
-  "last_scheduled_date": "2026-12-19",
-  "last_video_id": "HmibI1gY6lk",
-  "last_publish_at_ist": "2026-12-19 15:00:00 IST",
-  "last_publish_at_utc": "2026-12-19T09:30:00Z",
+  "last_scheduled_date": "2026-12-20",
+  "last_video_id": "VWFaFff_nps",
+  "last_publish_at_ist": "2026-12-20 15:00:00 IST",
+  "last_publish_at_utc": "2026-12-20T09:30:00Z",
   "history": [
     {
       "date": "2026-12-19",
       "video_id": "HmibI1gY6lk",
       "publish_at_ist": "2026-12-19 15:00:00 IST",
       "title": "बंटी ने गलती से बॉस के ग्रुप में छुट्टी वाला ! | मज़ेदार कॉमेडी Short"
+    },
+    {
+      "date": "2026-12-20",
+      "video_id": "VWFaFff_nps",
+      "publish_at_ist": "2026-12-20 15:00:00 IST",
+      "title": "Chai Tapri Pe Kaand: The Wrong Order"
     }
   ]
 }
