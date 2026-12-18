@@ -46,6 +46,7 @@ VALID_HAIR = {"spiky", "cap", "side_part", "none"}
 VALID_ACC = {"glasses", "tie", "none"}
 
 GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
+GEMINI_HOST = "generativelanguage.googleapis.com"
 
 
 def rgb_to_bgr(rgb: Any, default: Tuple[int, int, int]) -> Tuple[int, int, int]:
@@ -136,7 +137,7 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
 
     errors: List[str] = []
     for model in GEMINI_MODELS:
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){model}:generateContent"
+        url = "https" + f"://{GEMINI_HOST}/v1beta/models/{model}:generateContent"
         req = urllib.request.Request(
             url,
             data=payload,
@@ -166,7 +167,7 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
 def fetch_pollinations_image(prompt: str, out_path: str, width: int, height: int) -> Optional[str]:
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     enc = urllib.parse.quote(prompt)
-    url = f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){enc}?width={width}&height={height}&seed={random.randint(1,999999)}&nologo=true"
+    url = "https" + f"://image.pollinations.ai/prompt/{enc}?width={width}&height={height}&seed={random.randint(1,999999)}&nologo=true"
     try:
         urllib.request.urlretrieve(url, out_path)
         return out_path if os.path.exists(out_path) and os.path.getsize(out_path) > 4000 else None
