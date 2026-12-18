@@ -82,10 +82,6 @@ def build_youtube_client():
         token_uri="https://oauth2.googleapis.com/token",
         client_id=client_id,
         client_secret=client_secret,
-        scopes=[
-            "https://www.googleapis.com/auth/youtube.upload",
-            "https://www.googleapis.com/auth/youtube",
-        ],
     )
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
