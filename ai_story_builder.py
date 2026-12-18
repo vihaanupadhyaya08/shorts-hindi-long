@@ -46,7 +46,14 @@ VALID_FX = {"exclamation", "sweat", "lightbulb", "sparkles", None}
 VALID_HAIR = {"spiky", "cap", "side_part", "none"}
 VALID_ACC = {"glasses", "tie", "none"}
 
-GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+GEMINI_MODELS = (
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
+)
 GEMINI_HOST = "generativelanguage.googleapis.com"
 
 
@@ -131,13 +138,12 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "temperature": 1.0,
             "maxOutputTokens": 8192,
         },
     }).encode("utf-8")
 
     errors: List[str] = []
-    for attempt in range(1, 4):
+    for attempt in range(1, 3):
         for model in GEMINI_MODELS:
             url = "https" + f"://{GEMINI_HOST}/v1beta/models/{model}:generateContent"
             req = urllib.request.Request(
@@ -149,7 +155,7 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=90) as resp:
+                with urllib.request.urlopen(req, timeout=45) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 raw = data["candidates"][0]["content"]["parts"][0]["text"]
                 obj = _parse_json_object(raw)
@@ -158,13 +164,12 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
                     return obj
                 errors.append(f"{model} (attempt {attempt}): incomplete JSON returned")
             except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="ignore")[:250]
+                err_body = exc.read().decode("utf-8", errors="ignore")[:220]
                 errors.append(f"{model} (attempt {attempt}): HTTP {exc.code} — {err_body}")
-                if exc.code in (429, 500, 503):
-                    time.sleep(5 * attempt)
             except Exception as exc:
                 errors.append(f"{model} (attempt {attempt}): {exc}")
-                time.sleep(3)
+        if attempt < 2:
+            time.sleep(8)
 
     raise RuntimeError("All Gemini models failed (no fallback script used):\n" + "\n".join(errors))
 
