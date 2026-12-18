@@ -46,7 +46,7 @@ VALID_FX = {"exclamation", "sweat", "lightbulb", "sparkles", None}
 VALID_HAIR = {"spiky", "cap", "side_part", "none"}
 VALID_ACC = {"glasses", "tie", "none"}
 
-GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 GEMINI_HOST = "generativelanguage.googleapis.com"
 
 
@@ -132,7 +132,7 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
         "generationConfig": {
             "responseMimeType": "application/json",
             "temperature": 1.0,
-            "maxOutputTokens": 2048,
+            "maxOutputTokens": 8192,
         },
     }).encode("utf-8")
 
