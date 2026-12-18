@@ -7,21 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       story:
-        description: "Hindi story idea (blank for random)"
+        description: "Hindi story idea (blank = Gemini invents one matching a background)"
+        required: false
+        default: ""
+      background:
+        description: "Optional: force a background key or filename from backgrounds/ (e.g. chai_tapri)"
         required: false
         default: ""
       hd:
         description: "Export 1080x1920 Full HD?"
-        required: false
-        type: boolean
-        default: false
-      ai_bg:
-        description: "Use AI background image?"
-        required: false
-        type: boolean
-        default: false
-      ai_chars:
-        description: "Use AI cartoon heads?"
         required: false
         type: boolean
         default: false
@@ -48,10 +42,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg & Noto fonts
+      - name: Install FFmpeg & Hindi/English fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-lohit-deva fontconfig
+          sudo fc-cache -fv
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
@@ -70,8 +65,7 @@ jobs:
         run: |
           FLAGS=""
           if [ "${{ inputs.hd }}" = "true" ]; then FLAGS="$FLAGS --hd"; fi
-          if [ "${{ inputs.ai_bg }}" = "true" ]; then FLAGS="$FLAGS --ai-bg"; fi
-          if [ "${{ inputs.ai_chars }}" = "true" ]; then FLAGS="$FLAGS --ai-chars"; fi
+          if [ -n "${{ inputs.background }}" ]; then FLAGS="$FLAGS --background ${{ inputs.background }}"; fi
           python ai_story_builder.py --story "${{ inputs.story }}" --lang hi --out shorts-hindi-long_9x16.mp4 $FLAGS
 
       - name: Upload & schedule for 3:00 PM IST
