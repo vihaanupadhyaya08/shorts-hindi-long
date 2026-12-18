@@ -80,16 +80,21 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
             f'"expression" ({sorted(VALID_EXPRS)}), "fx" ("exclamation"|"sweat"|"lightbulb"|"sparkles"|null), '
             f'"prop" ("chai_cup"|null), "zoom" (1.0 to 1.24)'
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        raw = data["candidates"][0]["content"]["parts"][0]["text"]
-        s, e = raw.find("{"), raw.rfind("}") + 1
-        obj = json.loads(raw[s:e])
-        if "characters" in obj and "lines" in obj:
-            return obj
+        for model in ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                raw = data["candidates"][0]["content"]["parts"][0]["text"]
+                s, e = raw.find("{"), raw.rfind("}") + 1
+                obj = json.loads(raw[s:e])
+                if "characters" in obj and "lines" in obj:
+                    print(f"Script generated with {model}")
+                    return obj
+            except Exception as exc:
+                print(f"WARNING: {model} failed ({exc}), trying next...")
 
     if lang == "hi":
         return {
