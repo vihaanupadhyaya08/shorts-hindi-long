@@ -1,6 +1,9 @@
 """
 Fully Automated AI Stickman Shorts Studio — 100% Gemini Live Edition
-Zero pre-built scripts or hardcoded story lists.
+- Zero pre-built scripts
+- Zero watermarked AI background downloads
+- Automatically scans `backgrounds/` folder for any custom PNG/JPG/WEBP files
+- Forces Gemini to ONLY write stories that match an available background
 """
 
 from __future__ import annotations
@@ -13,8 +16,8 @@ import random
 import subprocess
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import edge_tts
@@ -37,6 +40,22 @@ VOICE_POOL = {
     "hi": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "hi-IN-AaravNeural"],
 }
 
+# Built-in clean vector scenes inside stick_animator.py
+BUILTIN_BACKGROUNDS: Dict[str, str] = {
+    "office": "modern office with sunset window, desk, and coding monitor",
+    "chai_tapri": "Indian roadside chai stall with chalkboard menu, lights, and kettle",
+    "space": "outer space moon surface with stars, ringed planet, and Earth",
+    "train": "moving express train coach interior with sunset window",
+    "school": "bright classroom with green chalkboard",
+    "beach": "sunny tropical beach with ocean waves and sand",
+    "city_night": "city street at night with glowing buildings and moon",
+    "jungle": "green forest/jungle clearing with tall trees",
+    "cricket": "cricket stadium pitch with floodlights and stumps",
+}
+
+CUSTOM_BG_DIR = Path("backgrounds")
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
 VALID_POSES = {
     "idle", "talk_1", "talk_2", "wave", "point", "shrug",
     "facepalm", "shocked", "celebrate", "think", "sip_chai", "proud", "slump",
@@ -57,6 +76,23 @@ GEMINI_MODELS = (
 GEMINI_HOST = "generativelanguage.googleapis.com"
 
 
+def discover_backgrounds(bg_dir: Path = CUSTOM_BG_DIR) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """
+    Returns:
+      - available_desc: {bg_key: description} for ALL built-in + custom file backgrounds
+      - custom_files:   {bg_key: absolute_file_path} for custom files in backgrounds/
+    """
+    available_desc = dict(BUILTIN_BACKGROUNDS)
+    custom_files: Dict[str, str] = {}
+    if bg_dir.exists() and bg_dir.is_dir():
+        for p in sorted(bg_dir.iterdir()):
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+                key = p.stem.lower().replace(" ", "_")
+                custom_files[key] = str(p.resolve())
+                available_desc[key] = f"custom illustrated background image ({p.stem.replace('_', ' ').replace('-', ' ')})"
+    return available_desc, custom_files
+
+
 def rgb_to_bgr(rgb: Any, default: Tuple[int, int, int]) -> Tuple[int, int, int]:
     if isinstance(rgb, list) and len(rgb) == 3:
         return (int(rgb[2]), int(rgb[1]), int(rgb[0]))
@@ -75,36 +111,36 @@ def _parse_json_object(raw: str) -> Dict[str, Any]:
     return json.loads(cleaned[s:e])
 
 
-def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[str, Any]:
+def generate_full_package_with_ai(
+    story_prompt: str,
+    lang: str,
+    available_bgs: Dict[str, str],
+) -> Dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is missing. Add it to GitHub Secrets before running.")
+
+    bg_keys = sorted(available_bgs.keys())
+    bg_menu = "\n".join(f'  - "{k}": {available_bgs[k]}' for k in bg_keys)
 
     if lang == "hi":
         lang_guide = (
             "Write natural, super-relatable spoken Hinglish-flavored Hindi in Devanagari script "
             "(the way funny Indian friends actually talk—crisp punchy sentences, desi timing, no stiff textbook Hindi)."
         )
-        setting_note = (
-            "Pick a vivid everyday Indian setting (train, hostel, auto, office, chai tapri, school, wedding, "
-            "cricket match, beach, city night, jungle, or space)."
-        )
     else:
         lang_guide = (
             "Write sharp, snappy, conversational English comedy dialogue "
             "(dry sarcasm, fast banter, zero cringe clichés, zero textbook tone)."
         )
-        setting_note = (
-            "Pick a vivid everyday setting (office, train, school, beach, city night, jungle, "
-            "space, cricket stadium, or cafe)."
-        )
 
     premise_line = (
-        f"Story premise: '{story_prompt}'"
+        f"Story premise: '{story_prompt}'. Pick the single best matching background from the list below."
         if story_prompt.strip()
         else (
-            f"Invent a completely original, hilarious, viral-worthy everyday comedy premise from scratch. "
-            f"{setting_note} Random creativity seed: {random.randint(100000, 999999)}."
+            f"Choose ONE background from the list below, then invent a completely original, hilarious, "
+            f"viral-worthy comedy story that takes place EXACTLY inside that setting. "
+            f"Random creativity seed: {random.randint(100000, 999999)}."
         )
     )
 
@@ -112,26 +148,29 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
         f"You are a top viral YouTube Shorts 2D stick-figure comedy writer & director.\n"
         f"{premise_line}\n"
         f"{lang_guide}\n\n"
-        f"CHARACTER CHEMISTRY (strictly keep these two contrasting personalities):\n"
+        f"ALLOWED BACKGROUNDS (you MUST pick ONE exact key for \"background\"):\n"
+        f"{bg_menu}\n\n"
+        f"CHARACTER CHEMISTRY:\n"
         f"- Character A: overconfident, impulsive, makes terribly funny excuses.\n"
         f"- Character B: brutally honest, sarcastic, constantly regretting being friends with A.\n\n"
-        f"COMEDY STRUCTURE (EXACTLY 10 lines, total ~30-40 seconds spoken):\n"
-        f"- Line 1: Immediate shocking hook (drop straight into the disaster, NO boring greetings).\n"
-        f"- Lines 2-4: Fast funny escalation where A tries to justify what they did.\n"
-        f"- Lines 5-7: An absurd unexpected twist that makes things 10x worse.\n"
+        f"COMEDY STRUCTURE (EXACTLY 10 lines, ~30-40 seconds spoken):\n"
+        f"- Line 1: Immediate shocking hook (drop straight into the disaster, NO greetings).\n"
+        f"- Lines 2-4: Fast escalation where A justifies what they did.\n"
+        f"- Lines 5-7: Absurd unexpected twist that makes things 10x worse.\n"
         f"- Lines 8-9: B completely loses it / deadpan disbelief.\n"
-        f"- Line 10: A killer, memorable, laugh-out-loud punchline.\n\n"
+        f"- Line 10: Killer laugh-out-loud punchline.\n\n"
         f"Return ONLY valid JSON with these exact keys:\n"
-        f'- "title": viral curiosity-gap YouTube Short title (<60 chars, no clickbait spam)\n'
+        f'- "background": MUST be exactly one of {bg_keys}\n'
+        f'- "title": viral curiosity-gap YouTube Short title (<60 chars)\n'
         f'- "description": punchy 2-sentence YouTube description\n'
         f'- "hashtags": list of 5 relevant hashtags\n'
         f'- "thumbnail_hook": 2-4 word loud dramatic hook text\n'
-        f'- "characters": 2 objects with "id" ("A"|"B"), "name", "visual_desc" (short English cartoon head), '
+        f'- "characters": 2 objects with "id" ("A"|"B"), "name", '
         f'"shirt_rgb" [R,G,B], "accent_rgb" [R,G,B], "hair_style" ({sorted(VALID_HAIR)}), "accessory" ({sorted(VALID_ACC)})\n'
         f'- "lines": 10 objects with "speaker" ("A"|"B"), "text" (6-16 words max, snappy!), '
         f'"pose" ({sorted(VALID_POSES)}), "expression" ({sorted(VALID_EXPRS)}), '
         f'"fx" ("exclamation"|"sweat"|"lightbulb"|"sparkles"|null), '
-        f'"prop" ("chai_cup"|null), "zoom" (1.0 to 1.24, punch in on twist & punchline)'
+        f'"prop" ("chai_cup"|null), "zoom" (1.0 to 1.24)'
     )
 
     payload = json.dumps({
@@ -160,9 +199,13 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
                 raw = data["candidates"][0]["content"]["parts"][0]["text"]
                 obj = _parse_json_object(raw)
                 if "characters" in obj and isinstance(obj.get("lines"), list) and len(obj["lines"]) >= 6:
-                    print(f"SUCCESS: Generated by {model} (attempt {attempt}, {len(obj['lines'])} lines) — Title: {obj.get('title', '')}")
+                    chosen_bg = str(obj.get("background", "")).strip().lower()
+                    if chosen_bg not in available_bgs:
+                        chosen_bg = random.choice(bg_keys)
+                    obj["background"] = chosen_bg
+                    print(f"SUCCESS: {model} (attempt {attempt}) | bg='{chosen_bg}' | Title: {obj.get('title', '')}")
                     return obj
-                errors.append(f"{model} (attempt {attempt}): incomplete JSON returned")
+                errors.append(f"{model} (attempt {attempt}): incomplete JSON")
             except urllib.error.HTTPError as exc:
                 err_body = exc.read().decode("utf-8", errors="ignore")[:220]
                 errors.append(f"{model} (attempt {attempt}): HTTP {exc.code} — {err_body}")
@@ -172,18 +215,6 @@ def generate_full_package_with_ai(story_prompt: str, lang: str = "en") -> Dict[s
             time.sleep(8)
 
     raise RuntimeError("All Gemini models failed (no fallback script used):\n" + "\n".join(errors))
-
-
-def fetch_pollinations_image(prompt: str, out_path: str, width: int, height: int) -> Optional[str]:
-    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    enc = urllib.parse.quote(prompt)
-    url = "https" + f"://image.pollinations.ai/prompt/{enc}?width={width}&height={height}&seed={random.randint(1,999999)}&nologo=true"
-    try:
-        urllib.request.urlretrieve(url, out_path)
-        return out_path if os.path.exists(out_path) and os.path.getsize(out_path) > 4000 else None
-    except Exception as exc:
-        print(f"AI image fetch skipped ({exc}).")
-        return None
 
 
 async def synthesize_timed_audio(items: List[Dict[str, Any]], lang: str, output_wav: str) -> List[DialogueLine]:
@@ -243,6 +274,7 @@ def save_metadata(pkg: Dict[str, Any], out_mp4: str) -> None:
     with open(meta_json, "w", encoding="utf-8") as f:
         json.dump(
             {
+                "background": pkg.get("background", ""),
                 "title": pkg.get("title", ""),
                 "description": pkg.get("description", ""),
                 "hashtags": pkg.get("hashtags", []),
@@ -282,29 +314,40 @@ def main():
     parser.add_argument("--story", default="")
     parser.add_argument("--lang", choices=["en", "hi"], default="hi")
     parser.add_argument("--out", default="output_short_9x16.mp4")
+    parser.add_argument("--background", default="", help="Optional: force a specific built-in or backgrounds/ key")
     parser.add_argument("--hd", action="store_true")
-    parser.add_argument("--ai-bg", action="store_true")
-    parser.add_argument("--ai-chars", action="store_true")
     parser.add_argument("--sfx", action="store_true", default=True)
     parser.add_argument("--karaoke", action="store_true", default=True)
     args = parser.parse_args()
 
-    story = args.story.strip()
-    pkg = generate_full_package_with_ai(story, args.lang)
+    available_bgs, custom_files = discover_backgrounds(CUSTOM_BG_DIR)
+    print(f"Available backgrounds ({len(available_bgs)}): {sorted(available_bgs.keys())}")
+    if custom_files:
+        print(f"Custom background files loaded: {sorted(custom_files.keys())}")
+
+    pkg = generate_full_package_with_ai(args.story.strip(), args.lang, available_bgs)
+    chosen_bg = args.background.strip().lower() or pkg["background"]
+    if chosen_bg not in available_bgs:
+        chosen_bg = pkg["background"]
+    pkg["background"] = chosen_bg
     save_metadata(pkg, args.out)
 
     voice_wav = "temp_ai_audio/raw_voice.wav"
     timed = asyncio.run(synthesize_timed_audio(pkg["lines"], args.lang, voice_wav))
 
-    bg_prompt = story or pkg.get("title", "funny cartoon scene")
-    bg_img = fetch_pollinations_image(
-        f"clean 2d flat vector cartoon animation background, bright cozy lighting, clear floor line at bottom, no people, no characters, no text: {bg_prompt}",
-        "temp_ai_audio/ai_bg.png", 720, 1280,
-    ) if args.ai_bg else None
+    bg_img = custom_files.get(chosen_bg)
+    bg_theme = "studio" if bg_img else chosen_bg
 
     W, H = (1080, 1920) if args.hd else (720, 1280)
     floor_y = int(H * 0.74)
-    scene = AnimationScene(width=W, height=H, fps=30, background="auto", background_image=bg_img, title="")
+    scene = AnimationScene(
+        width=W,
+        height=H,
+        fps=30,
+        background=bg_theme,
+        background_image=bg_img,
+        title="",
+    )
 
     chars = pkg.get("characters", [])
     if chars:
@@ -312,10 +355,6 @@ def main():
         xs = [W * 0.26, W * 0.74] if n == 2 else [W * (0.18 + i * (0.64 / max(1, n - 1))) for i in range(n)]
         for i, cs in enumerate(chars):
             cid = cs.get("id", chr(65 + i))
-            head_path = fetch_pollinations_image(
-                f"simple bold-outline 2d cartoon face portrait centered on pure white background, flat colors, expressive, no text: {cs.get('visual_desc', bg_prompt)}",
-                f"temp_ai_audio/head_{cid}.png", 256, 256,
-            ) if args.ai_chars else None
             scene.add_character(Character(
                 name=cid, x=float(xs[i]), y=float(floor_y),
                 facing=1 if i < n / 2 else -1, scale=1.18 if i == 0 else 1.15,
@@ -323,7 +362,7 @@ def main():
                 shirt_color=rgb_to_bgr(cs.get("shirt_rgb"), (225, 165, 105)),
                 hair_style=cs.get("hair_style", "spiky") if cs.get("hair_style") in VALID_HAIR else "spiky",
                 accessory=cs.get("accessory", "none") if cs.get("accessory") in VALID_ACC else "none",
-                head_image=head_path, line_width=7,
+                line_width=7,
             ))
     else:
         for ch in generate_story_cast(sorted({d.speaker for d in timed}), width=W, height=H):
@@ -341,7 +380,7 @@ def main():
     scene.render(args.out, audio_wav=final_wav, karaoke_captions=args.karaoke)
     thumb_path = os.path.splitext(args.out)[0] + "_thumbnail.png"
     save_auto_thumbnail(args.out, thumb_path, hook_text=pkg.get("thumbnail_hook", ""), lang=args.lang)
-    print("DONE! MP4:", args.out, "| Thumbnail:", thumb_path)
+    print(f"DONE! bg='{chosen_bg}' | MP4: {args.out} | Thumbnail: {thumb_path}")
 
 
 if __name__ == "__main__":
