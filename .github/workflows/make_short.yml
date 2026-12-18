@@ -1,0 +1,111 @@
+name: Make & Schedule Hindi Short (shorts-hindi-long)
+
+on:
+  schedule:
+    - cron: "30 3 * * *"  # 9:00 AM IST
+    - cron: "30 6 * * *"  # 12:00 PM IST
+  workflow_dispatch:
+    inputs:
+      story:
+        description: "Hindi story idea (blank for random)"
+        required: false
+        default: ""
+      hd:
+        description: "Export 1080x1920 Full HD?"
+        required: false
+        type: boolean
+        default: false
+      ai_bg:
+        description: "Use AI background image?"
+        required: false
+        type: boolean
+        default: false
+      ai_chars:
+        description: "Use AI cartoon heads?"
+        required: false
+        type: boolean
+        default: false
+      skip_upload:
+        description: "Render only without uploading?"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shorts-hindi-long-schedule
+  cancel-in-progress: false
+
+jobs:
+  render-and-schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & Noto fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check next scheduled slot
+        run: |
+          python upload_youtube.py \
+            --video shorts-hindi-long_9x16.mp4 \
+            --metadata shorts-hindi-long_9x16_metadata.json \
+            --state schedule_state.json \
+            --check-only
+
+      - name: Generate Hindi Short
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          FLAGS=""
+          if [ "${{ inputs.hd }}" = "true" ]; then FLAGS="$FLAGS --hd"; fi
+          if [ "${{ inputs.ai_bg }}" = "true" ]; then FLAGS="$FLAGS --ai-bg"; fi
+          if [ "${{ inputs.ai_chars }}" = "true" ]; then FLAGS="$FLAGS --ai-chars"; fi
+          python ai_story_builder.py --story "${{ inputs.story }}" --lang hi --out shorts-hindi-long_9x16.mp4 $FLAGS
+
+      - name: Upload & schedule for 3:00 PM IST
+        if: inputs.skip_upload != true
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python upload_youtube.py \
+            --video shorts-hindi-long_9x16.mp4 \
+            --metadata shorts-hindi-long_9x16_metadata.json \
+            --thumbnail shorts-hindi-long_9x16_thumbnail.png \
+            --state schedule_state.json \
+            --max-buffer-days 0
+
+      - name: Save updated schedule_state.json
+        if: inputs.skip_upload != true
+        run: |
+          if ! git diff --quiet schedule_state.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add schedule_state.json
+            git commit -m "chore: update last scheduled Hindi Short date [skip ci]"
+            git push
+          fi
+
+      - name: Upload artifact bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-hindi-long-bundle
+          path: |
+            shorts-hindi-long_9x16.mp4
+            shorts-hindi-long_9x16_thumbnail.png
+            shorts-hindi-long_9x16_title_description.txt
+            shorts-hindi-long_9x16_metadata.json
+            schedule_state.json
