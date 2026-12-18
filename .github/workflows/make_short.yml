@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       background:
-        description: "Optional: force a background key or filename from backgrounds/ (e.g. chai_tapri)"
+        description: "Optional: force a background key (e.g. hostel, wedding, chai_tapri)"
         required: false
         default: ""
       hd:
@@ -45,8 +45,14 @@ jobs:
       - name: Install FFmpeg & Hindi/English fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core fonts-lohit-deva fontconfig
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-lohit-deva fontconfig unzip
           sudo fc-cache -fv
+
+      - name: Unzip custom backgrounds
+        run: |
+          if [ -f backgrounds.zip ]; then
+            unzip -o backgrounds.zip -d .
+          fi
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
@@ -65,7 +71,7 @@ jobs:
         run: |
           FLAGS=""
           if [ "${{ inputs.hd }}" = "true" ]; then FLAGS="$FLAGS --hd"; fi
-          if [ -n "${{ inputs.background }}" ]; then FLAGS="$FLAGS --background ${{ inputs.background }}"; fi
+          if [ -n "${{ inputs.background }}" ]; then FLAGS="$FLAGS --background${{ inputs.background }}"; fi
           python ai_story_builder.py --story "${{ inputs.story }}" --lang hi --out shorts-hindi-long_9x16.mp4 $FLAGS
 
       - name: Upload & schedule for 3:00 PM IST
@@ -78,28 +84,4 @@ jobs:
           python upload_youtube.py \
             --video shorts-hindi-long_9x16.mp4 \
             --metadata shorts-hindi-long_9x16_metadata.json \
-            --thumbnail shorts-hindi-long_9x16_thumbnail.png \
-            --state schedule_state.json \
-            --max-buffer-days 0
-
-      - name: Save updated schedule_state.json
-        if: inputs.skip_upload != true
-        run: |
-          if ! git diff --quiet schedule_state.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add schedule_state.json
-            git commit -m "chore: update last scheduled Hindi Short date [skip ci]"
-            git push
-          fi
-
-      - name: Upload artifact bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: shorts-hindi-long-bundle
-          path: |
-            shorts-hindi-long_9x16.mp4
-            shorts-hindi-long_9x16_thumbnail.png
-            shorts-hindi-long_9x16_title_description.txt
-            shorts-hindi-long_9x16_metadata.json
-            schedule_state.json
+            --thumbnail shorts-hindi-long_9x
