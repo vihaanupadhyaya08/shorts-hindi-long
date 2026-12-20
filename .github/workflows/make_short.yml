@@ -1,48 +1,41 @@
-name: Make & Schedule Hindi Short (shorts-hindi-long)
+name: Hindi Stickman Short (Daily 3PM IST)
 
 on:
   schedule:
-    - cron: "30 3 * * *"  # 9:00 AM IST
-    - cron: "30 6 * * *"  # 12:00 PM IST
+    # 9:00 AM IST (03:30 UTC) and 12:00 PM IST (06:30 UTC)
+    - cron: "30 3 * * *"
+    - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
       story:
-        description: "Hindi story idea (blank = Gemini invents one matching a background)"
+        description: "Optional story idea (leave blank for random Gemini comedy)"
         required: false
         default: ""
-      background:
-        description: "Optional: force a background key (e.g. hostel, wedding, chai_tapri)"
+      force:
+        description: "Set true to bypass buffer limit"
         required: false
-        default: ""
-      hd:
-        description: "Export 1080x1920 Full HD?"
-        required: false
-        type: boolean
-        default: false
-      skip_upload:
-        description: "Render only without uploading?"
-        required: false
-        type: boolean
-        default: false
+        default: "false"
 
 permissions:
   contents: write
 
 concurrency:
-  group: shorts-hindi-long-schedule
+  group: hindi-short-schedule
   cancel-in-progress: false
 
 jobs:
   render-and-schedule:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg & Hindi/English fonts
+      - name: Install FFmpeg, fonts & unzip
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core fonts-lohit-deva fontconfig unzip
@@ -52,36 +45,59 @@ jobs:
         run: |
           if [ -f backgrounds.zip ]; then
             unzip -o backgrounds.zip -d .
+            ls -la backgrounds/ || true
+          else
+            echo "No backgrounds.zip found; using existing backgrounds/ folder and built-in themes."
           fi
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
       - name: Check next scheduled slot
-        run: |
-          python upload_youtube.py \
-            --video shorts-hindi-long_9x16.mp4 \
-            --metadata shorts-hindi-long_9x16_metadata.json \
-            --state schedule_state.json \
-            --check-only
+        run: python upload_youtube.py --check-only --state schedule_state.json
 
       - name: Generate Hindi Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          FLAGS=""
-          if [ "${{ inputs.hd }}" = "true" ]; then FLAGS="$FLAGS --hd"; fi
-          if [ -n "${{ inputs.background }}" ]; then FLAGS="$FLAGS --background${{ inputs.background }}"; fi
-          python ai_story_builder.py --story "${{ inputs.story }}" --lang hi --out shorts-hindi-long_9x16.mp4 $FLAGS
+          python ai_story_builder.py \
+            --lang hi \
+            --story "${{ github.event.inputs.story }}" \
+            --out output_short_hi.mp4
 
       - name: Upload & schedule for 3:00 PM IST
-        if: inputs.skip_upload != true
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           python upload_youtube.py \
-            --video shorts-hindi-long_9x16.mp4 \
-            --metadata shorts-hindi-long_9x16_metadata.json \
-            --thumbnail shorts-hindi-long_9x
+            --video output_short_hi.mp4 \
+            --meta output_short_hi_metadata.json \
+            --state schedule_state.json
+
+      - name: Save updated schedule_state.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet schedule_state.json; then
+            echo "No change to schedule_state.json"
+          else
+            git add schedule_state.json
+            git commit -m "chore: update schedule_state.json"
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+      - name: Upload artifact bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hindi-short-${{ github.run_number }}
+          path: |
+            output_short_hi.mp4
+            output_short_hi_thumbnail.png
+            output_short_hi_title_description.txt
+            output_short_hi_metadata.json
+            schedule_state.json
+          if-no-files-found: ignore
