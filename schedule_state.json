@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-02",
-  "last_video_id": "QS3808LZ7Ng",
-  "last_publish_at_ist": "2027-01-02 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-02T09:30:00Z",
+  "last_scheduled_date": "2027-01-03",
+  "last_video_id": "HCUdgneEH4w",
+  "last_publish_at_ist": "2027-01-03 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-03T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -10,6 +10,13 @@
       "title": "Gym Mein First Day Motivation! 💀",
       "publish_at_ist": "2027-01-02 15:00:00 IST",
       "publish_at_utc": "2027-01-02T09:30:00Z"
+    },
+    {
+      "date": "2027-01-03",
+      "video_id": "HCUdgneEH4w",
+      "title": "Jab dost bil pe muth jaye! #chai #dost",
+      "publish_at_ist": "2027-01-03 15:00:00 IST",
+      "publish_at_utc": "2027-01-03T09:30:00Z"
     }
   ]
 }
