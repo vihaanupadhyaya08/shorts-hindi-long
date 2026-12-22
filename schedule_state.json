@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-03",
-  "last_video_id": "HCUdgneEH4w",
-  "last_publish_at_ist": "2027-01-03 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-03T09:30:00Z",
+  "last_scheduled_date": "2027-01-04",
+  "last_video_id": "jDWtBZt5d9M",
+  "last_publish_at_ist": "2027-01-04 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-04T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -17,6 +17,13 @@
       "title": "Jab dost bil pe muth jaye! #chai #dost",
       "publish_at_ist": "2027-01-03 15:00:00 IST",
       "publish_at_utc": "2027-01-03T09:30:00Z"
+    },
+    {
+      "date": "2027-01-04",
+      "video_id": "jDWtBZt5d9M",
+      "title": "First Day At Gym Be Like! 😂",
+      "publish_at_ist": "2027-01-04 15:00:00 IST",
+      "publish_at_utc": "2027-01-04T09:30:00Z"
     }
   ]
 }
