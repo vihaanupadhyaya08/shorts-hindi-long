@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-07",
-  "last_video_id": "wwipzYvj4Jo",
-  "last_publish_at_ist": "2027-01-07 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-07T09:30:00Z",
+  "last_scheduled_date": "2027-01-08",
+  "last_video_id": "G2JF2qBP1Sw",
+  "last_publish_at_ist": "2027-01-08 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-08T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -45,6 +45,13 @@
       "title": "Gym Me Pehle Din 200KG Lift Kiya!",
       "publish_at_ist": "2027-01-07 15:00:00 IST",
       "publish_at_utc": "2027-01-07T09:30:00Z"
+    },
+    {
+      "date": "2027-01-08",
+      "video_id": "G2JF2qBP1Sw",
+      "title": "Gym Bro Ka Dangerous Pre Workout! 😂",
+      "publish_at_ist": "2027-01-08 15:00:00 IST",
+      "publish_at_utc": "2027-01-08T09:30:00Z"
     }
   ]
 }
