@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-11",
-  "last_video_id": "wa1s12b9VR0",
-  "last_publish_at_ist": "2027-01-11 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-11T09:30:00Z",
+  "last_scheduled_date": "2027-01-12",
+  "last_video_id": "0UYrwYErKo0",
+  "last_publish_at_ist": "2027-01-12 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-12T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -73,6 +73,13 @@
       "title": "Auto Wale Bhaiya Ka Secret Shortcut! 🛺💨",
       "publish_at_ist": "2027-01-11 15:00:00 IST",
       "publish_at_utc": "2027-01-11T09:30:00Z"
+    },
+    {
+      "date": "2027-01-12",
+      "video_id": "0UYrwYErKo0",
+      "title": "Gym Me Pehla Din Aur Yeh Tabaahi!",
+      "publish_at_ist": "2027-01-12 15:00:00 IST",
+      "publish_at_utc": "2027-01-12T09:30:00Z"
     }
   ]
 }
