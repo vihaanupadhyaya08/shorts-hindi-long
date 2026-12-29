@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-12",
-  "last_video_id": "0UYrwYErKo0",
-  "last_publish_at_ist": "2027-01-12 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-12T09:30:00Z",
+  "last_scheduled_date": "2027-01-13",
+  "last_video_id": "bDwwom1yIGI",
+  "last_publish_at_ist": "2027-01-13 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-13T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -80,6 +80,13 @@
       "title": "Gym Me Pehla Din Aur Yeh Tabaahi!",
       "publish_at_ist": "2027-01-12 15:00:00 IST",
       "publish_at_utc": "2027-01-12T09:30:00Z"
+    },
+    {
+      "date": "2027-01-13",
+      "video_id": "bDwwom1yIGI",
+      "title": "Bhai ne 1st day leg day chun liya! 💀",
+      "publish_at_ist": "2027-01-13 15:00:00 IST",
+      "publish_at_utc": "2027-01-13T09:30:00Z"
     }
   ]
 }
