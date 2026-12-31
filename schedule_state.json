@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-14",
-  "last_video_id": "G61c5OKrhcw",
-  "last_publish_at_ist": "2027-01-14 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-14T09:30:00Z",
+  "last_scheduled_date": "2027-01-15",
+  "last_video_id": "g_5USEv_Xjc",
+  "last_publish_at_ist": "2027-01-15 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-15T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -94,6 +94,13 @@
       "title": "Gym Ka Pehla Din Gone Wrong! 😂 #shorts",
       "publish_at_ist": "2027-01-14 15:00:00 IST",
       "publish_at_utc": "2027-01-14T09:30:00Z"
+    },
+    {
+      "date": "2027-01-15",
+      "video_id": "g_5USEv_Xjc",
+      "title": "Gym Ka Pehla Din Gone Wrong!",
+      "publish_at_ist": "2027-01-15 15:00:00 IST",
+      "publish_at_utc": "2027-01-15T09:30:00Z"
     }
   ]
 }
