@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-15",
-  "last_video_id": "g_5USEv_Xjc",
-  "last_publish_at_ist": "2027-01-15 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-15T09:30:00Z",
+  "last_scheduled_date": "2027-01-16",
+  "last_video_id": "cmzI6AQDRbg",
+  "last_publish_at_ist": "2027-01-16 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-16T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -101,6 +101,13 @@
       "title": "Gym Ka Pehla Din Gone Wrong!",
       "publish_at_ist": "2027-01-15 15:00:00 IST",
       "publish_at_utc": "2027-01-15T09:30:00Z"
+    },
+    {
+      "date": "2027-01-16",
+      "video_id": "cmzI6AQDRbg",
+      "title": "Auto Rickshaw Me GTA Driving!",
+      "publish_at_ist": "2027-01-16 15:00:00 IST",
+      "publish_at_utc": "2027-01-16T09:30:00Z"
     }
   ]
 }
