@@ -1,8 +1,8 @@
 {
-  "last_scheduled_date": "2027-01-18",
-  "last_video_id": "wq0HYh01bSQ",
-  "last_publish_at_ist": "2027-01-18 15:00:00 IST",
-  "last_publish_at_utc": "2027-01-18T09:30:00Z",
+  "last_scheduled_date": "2027-01-19",
+  "last_video_id": "XU9HHU-sIuw",
+  "last_publish_at_ist": "2027-01-19 15:00:00 IST",
+  "last_publish_at_utc": "2027-01-19T09:30:00Z",
   "history": [
     {
       "date": "2027-01-02",
@@ -122,6 +122,13 @@
       "title": "Auto Wale Ka Dangerous Shortcut!",
       "publish_at_ist": "2027-01-18 15:00:00 IST",
       "publish_at_utc": "2027-01-18T09:30:00Z"
+    },
+    {
+      "date": "2027-01-19",
+      "video_id": "XU9HHU-sIuw",
+      "title": "Gym mein ye log kyu aate hain?",
+      "publish_at_ist": "2027-01-19 15:00:00 IST",
+      "publish_at_utc": "2027-01-19T09:30:00Z"
     }
   ]
 }
